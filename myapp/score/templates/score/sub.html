@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Select a Subject</title>
+    <style>
+        body {
+            background-color: #ADD8E6; /* Light blue background */
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+        }
+        .success-message {
+            color: green;
+            font-weight: bold;
+            font-size: 1.5em;
+            margin-bottom: 20px; /* Adds space between the message and the container */
+            text-align: center;
+        }
+        .container {
+            text-align: center;
+            background-color: #fff;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+            width: 50%;
+        }
+        label {
+            font-size: 1.5em; /* Increase the font size of the label */
+            font-weight: bold;
+        }
+        select {
+            font-size: 1.2em; /* Increase font size for the select options */
+            padding: 10px;
+        }
+        button {
+            background-color: #4CAF50;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 1.2em; /* Larger font size for the button */
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Success message placed above the container -->
+    {% if success_message %}
+        <p class="success-message">{{ success_message }}</p>
+    {% endif %}
+
+    <div class="container">
+        <h1>Select a Subject</h1>
+
+        <form method="POST">
+            {% csrf_token %}
+            <label for="subject">Choose a subject:</label>
+            <select name="subject" id="subject">
+                {% for subject in subjects %}
+                    <option value="{{ subject.sub_id }}">{{ subject.sub_name }} (ID: {{ subject.sub_id }})</option>
+                {% endfor %}
+            </select>
+            <br><br>
+            <button type="submit">Submit</button>
+        </form>
+    </div>
+
+</body>
+</html>
+

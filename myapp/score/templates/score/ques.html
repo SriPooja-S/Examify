@@ -1,0 +1,109 @@
+{% comment %} <!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ test.test_name }}</title>
+    <style>
+        body {
+            background-color: #ADD8E6;
+            font-family: Arial, sans-serif;
+        }
+        .container {
+            max-width: 600px;
+            margin: auto;
+            padding: 20px;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+        }
+        button {
+            background-color: #4CAF50;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>{{ tests }}</h1>
+    <form method="POST">
+        {% csrf_token %}
+        {% for question in questions %}
+            <div>
+                <p>{{ question.ques_text }}</p>
+                <label><input type="radio" name="{{ question.id }}" value="{{ question.option1 }}">{{ question.option1 }}</label><br>
+                <label><input type="radio" name="{{ question.id }}" value="{{ question.option2 }}">{{ question.option2 }}</label><br>
+                <label><input type="radio" name="{{ question.id }}" value="{{ question.option3 }}">{{ question.option3 }}</label><br>
+            </div>
+            <hr>
+        {% endfor %}
+        <button type="submit">Finish Test</button>
+    </form>
+</div>
+
+</body>
+</html> {% endcomment %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ test.test_name}}</title>
+    <style>
+        body {
+            background-color: #ADD8E6;
+            font-family: Arial, sans-serif;
+        }
+        .container {
+            max-width: 600px;
+            margin: auto;
+            padding: 20px;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+        }
+        button {
+            background-color: #4CAF50;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    {% comment %} <h1>Test Code: {{ test_code }}</h1> {% endcomment %}
+    <form method="POST">
+        {% csrf_token %}
+        {% for question in questions %}
+            <div>
+                <p>{{ question.ques_text }}</p>
+                <label>
+                    <input type="radio" name="question_{{ question.ques_id }}" value="{{ question.option1 }}">
+                    {{ question.option1 }}
+                </label><br>
+                <label>
+                    <input type="radio" name="question_{{ question.ques_id }}" value="{{ question.option2 }}">
+                    {{ question.option2 }}
+                </label><br>
+                <label>
+                    <input type="radio" name="question_{{ question.ques_id }}" value="{{ question.option3 }}">
+                    {{ question.option3 }}
+                </label><br>
+            </div>
+            <hr>
+        {% endfor %}
+        <button type="submit">Finish Test</button>
+    </form>
+</div>
+
+</body>
+</html>

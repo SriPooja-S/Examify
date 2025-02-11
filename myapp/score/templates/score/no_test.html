@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>No Tests Available</title>
+    <style>
+        body {
+            background-color: #ADD8E6;
+            font-family: Arial, sans-serif;
+        }
+        .container {
+            max-width: 600px;
+            margin: auto;
+            padding: 20px;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+        }
+        {% comment %} button {
+            background-color: #4CAF50;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }{% endcomment %}
+        p {
+            font-size: 18px;
+            margin-bottom: 30px;
+            color: #666;
+        }
+    </style> 
+</head>
+<body>
+    <div class="container">
+        <h1>No Tests Available</h1>
+        <p>Unfortunately, there are no tests available for the selected subject: <strong>{{ sub_id }}</strong>.</p>
+        <a href="{% url 'score:select_subject' %}">Back to Subjects</a>
+    </div>
+</body>
+</html>
