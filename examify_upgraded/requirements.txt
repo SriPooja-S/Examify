@@ -1,0 +1,35 @@
+# Examify — Python Dependencies
+# Tech Stack: Django + MySQL + Bootstrap (unchanged)
+# Run: pip install -r requirements.txt
+
+# ─── Core Framework ────────────────────────────────────────────────────────────
+Django==4.2.9
+
+# ─── Database ──────────────────────────────────────────────────────────────────
+mysqlclient==2.2.1          # Django's recommended MySQL adapter
+# OR alternatively:
+# PyMySQL==1.1.0            # Pure Python fallback (add PyMySQL.install_as_MySQLdb() in manage.py)
+
+# ─── Image Handling ────────────────────────────────────────────────────────────
+Pillow==10.2.0              # ImageField support (profile pics)
+
+# ─── AI / NLP for Smart Evaluation ────────────────────────────────────────────
+# All of these work with the FIBEvaluator out of the box.
+# For basic fuzzy matching (built into Python stdlib):
+#   → difflib (no install needed)
+#
+# For enhanced semantic matching (optional but recommended):
+python-Levenshtein==0.23.0  # Faster fuzzy string matching
+rapidfuzz==3.6.1            # High-performance fuzzy matching library
+
+# Optional: sentence-transformers for deep semantic similarity
+# (Heavier — ~500MB models; great for production deployments)
+# sentence-transformers==2.3.1
+# torch==2.1.0  (required by sentence-transformers)
+
+# ─── Utilities ─────────────────────────────────────────────────────────────────
+python-decouple==3.8        # Environment variable management (.env file)
+django-crispy-forms==2.1    # Better form rendering (optional)
+
+# ─── Development ───────────────────────────────────────────────────────────────
+django-debug-toolbar==4.2.0 # Profiling during development

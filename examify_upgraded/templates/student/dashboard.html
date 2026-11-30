@@ -1,0 +1,194 @@
+{% extends "shared/base.html" %}
+{% block title %}Student Dashboard{% endblock %}
+
+{% block breadcrumb %}
+<strong>Dashboard</strong> / Overview
+{% endblock %}
+
+{% block content %}
+<div class="page-header fade-in">
+    <h1 class="page-title">Hello, {{ user.first_name }} 👋</h1>
+    {% if enrollment %}
+    <p class="page-subtitle">
+        {{ enrollment.batch.course.name }} &middot;
+        <span class="subject-code">{{ enrollment.batch }}</span> &middot;
+        Roll No: <strong>{{ enrollment.roll_number }}</strong>
+    </p>
+    {% endif %}
+</div>
+
+<!-- Stats -->
+<div class="stats-grid">
+    <div class="stat-card fade-in fade-in-1" style="--stat-color:#4F46E5;">
+        <div class="stat-icon"><i class="bi bi-pencil-square"></i></div>
+        <div>
+            <div class="stat-label">Available Exams</div>
+            <div class="stat-value">{{ available_exams|length }}</div>
+        </div>
+    </div>
+    <div class="stat-card fade-in fade-in-2" style="--stat-color:#10B981;">
+        <div class="stat-icon"><i class="bi bi-check2-circle"></i></div>
+        <div>
+            <div class="stat-label">Exams Taken</div>
+            <div class="stat-value">{{ past_attempts|length }}</div>
+        </div>
+    </div>
+    <div class="stat-card fade-in fade-in-3" style="--stat-color:#F59E0B;">
+        <div class="stat-icon"><i class="bi bi-trophy-fill"></i></div>
+        <div>
+            <div class="stat-label">Best Score</div>
+            <div class="stat-value">
+                {% with best=past_attempts|dictsortreversed:"result.percentage"|first %}
+                    {% if best and best.result %}{{ best.result.percentage|floatformat:0 }}%{% else %}—{% endif %}
+                {% endwith %}
+            </div>
+        </div>
+    </div>
+    <div class="stat-card fade-in fade-in-4" style="--stat-color:#06B6D4;">
+        <div class="stat-icon"><i class="bi bi-graph-up"></i></div>
+        <div>
+            <div class="stat-label">Avg. Score</div>
+            <div class="stat-value" id="avgScore">—</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Available Exams -->
+    <div class="col-lg-8">
+        <div class="d-flex align-items-center justify-content-between mb-3">
+            <h5 class="mb-0 fw-700" style="color:var(--text-primary);">
+                <i class="bi bi-pencil-square me-2 text-primary"></i>Available Exams
+            </h5>
+        </div>
+
+        {% if available_exams %}
+        <div class="row g-3">
+            {% for exam in available_exams %}
+            <div class="col-md-6 fade-in" style="animation-delay:{{ forloop.counter0 }}00ms;">
+                <div class="exam-card">
+                    <span class="exam-card-status status-{{ exam.status }}">
+                        {{ exam.get_status_display }}
+                    </span>
+                    <div class="exam-subject-badge">
+                        <i class="bi bi-tag"></i>
+                        {{ exam.batch_subject.subject_code }}
+                    </div>
+                    <div class="exam-title">{{ exam.title }}</div>
+
+                    <div class="exam-meta">
+                        <div class="exam-meta-item">
+                            <i class="bi bi-clock"></i> {{ exam.duration_minutes }} min
+                        </div>
+                        <div class="exam-meta-item">
+                            <i class="bi bi-star"></i> {{ exam.total_marks }} marks
+                        </div>
+                        <div class="exam-meta-item">
+                            <i class="bi bi-question-circle"></i> {{ exam.question_count }} Qs
+                        </div>
+                        {% if exam.start_time %}
+                        <div class="exam-meta-item">
+                            <i class="bi bi-calendar-event"></i>
+                            {{ exam.start_time|date:"M d, H:i" }}
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    <a href="{% url 'student:start_exam' exam.id %}"
+                       class="btn btn-primary w-100 mt-3"
+                       {% if not exam.is_live %}disabled{% endif %}>
+                        {% if exam.is_live %}
+                            <i class="bi bi-play-fill me-2"></i>Start Exam
+                        {% else %}
+                            <i class="bi bi-clock me-2"></i>Not Yet Active
+                        {% endif %}
+                    </a>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="card">
+            <div class="empty-state">
+                <div class="empty-state-icon"><i class="bi bi-inbox"></i></div>
+                <div class="empty-state-title">No exams available right now</div>
+                <div class="empty-state-text">Check back later — your faculty will publish exams here.</div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Recent Results Sidebar -->
+    <div class="col-lg-4">
+        <h5 class="mb-3 fw-700" style="color:var(--text-primary);">
+            <i class="bi bi-clock-history me-2 text-primary"></i>Recent Results
+        </h5>
+        <div class="d-flex flex-column gap-3">
+            {% for attempt in past_attempts %}
+            <div class="card fade-in" style="animation-delay:{{ forloop.counter0 }}50ms;">
+                <div class="card-body" style="padding:16px 18px !important;">
+                    <div class="d-flex align-items-start gap-3">
+                        <div style="width:44px;height:44px;border-radius:12px;flex-shrink:0;
+                             display:flex;align-items:center;justify-content:center;
+                             font-size:1rem;font-weight:800;
+                             background:{% if attempt.result.is_passed %}rgba(16,185,129,0.12){% else %}rgba(239,68,68,0.12){% endif %};
+                             color:{% if attempt.result.is_passed %}#10B981{% else %}#EF4444{% endif %};">
+                            {% if attempt.result %}{{ attempt.result.grade }}{% else %}—{% endif %}
+                        </div>
+                        <div style="flex:1;min-width:0;">
+                            <div style="font-weight:700;font-size:0.9rem;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                {{ attempt.exam.title }}
+                            </div>
+                            <div style="font-size:0.75rem;color:var(--text-muted);margin-top:2px;">
+                                {{ attempt.start_time|date:"M d, Y" }} &middot;
+                                {% if attempt.result %}
+                                    {{ attempt.result.obtained_marks|floatformat:1 }}/{{ attempt.result.total_marks }}
+                                    ({{ attempt.result.percentage|floatformat:1 }}%)
+                                {% endif %}
+                            </div>
+                        </div>
+                        <a href="{% url 'student:view_result' attempt.id %}"
+                           style="font-size:18px;color:var(--text-muted);text-decoration:none;">
+                            <i class="bi bi-arrow-right-circle"></i>
+                        </a>
+                    </div>
+                    {% if attempt.result %}
+                    <div class="progress mt-2" style="height:5px;">
+                        <div class="progress-bar" style="width:{{ attempt.result.percentage|floatformat:0 }}%;
+                             background:{% if attempt.result.is_passed %}var(--brand-success){% else %}var(--brand-danger){% endif %} !important;">
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            {% empty %}
+            <div class="card">
+                <div class="empty-state py-4">
+                    <div class="empty-state-icon" style="width:48px;height:48px;font-size:20px;">
+                        <i class="bi bi-journal-x"></i>
+                    </div>
+                    <div class="empty-state-text">No exams attempted yet.</div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Compute average score from past attempts
+(function() {
+    const results = [
+        {% for a in past_attempts %}
+            {% if a.result %}{{ a.result.percentage }},{% endif %}
+        {% endfor %}
+    ];
+    if (results.length) {
+        const avg = results.reduce((a, b) => a + b, 0) / results.length;
+        document.getElementById('avgScore').textContent = avg.toFixed(0) + '%';
+    }
+})();
+</script>
+{% endblock %}

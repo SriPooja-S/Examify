@@ -1,0 +1,199 @@
+{% extends "shared/base.html" %}
+{% block title %}Faculty Dashboard{% endblock %}
+
+{% block breadcrumb %}
+<strong>Dashboard</strong> / Overview
+{% endblock %}
+
+{% block content %}
+<div class="page-header fade-in">
+    <h1 class="page-title">Good {{ greeting }}, {{ user.first_name }} 👋</h1>
+    <p class="page-subtitle">Here's what's happening with your exams today.</p>
+</div>
+
+<!-- Stat Cards -->
+<div class="stats-grid">
+    <div class="stat-card fade-in fade-in-1" style="--stat-color: #4F46E5;">
+        <div class="stat-icon"><i class="bi bi-journal-check"></i></div>
+        <div>
+            <div class="stat-label">Total Exams</div>
+            <div class="stat-value">{{ total_exams }}</div>
+        </div>
+    </div>
+    <div class="stat-card fade-in fade-in-2" style="--stat-color: #10B981;">
+        <div class="stat-icon"><i class="bi bi-play-circle-fill"></i></div>
+        <div>
+            <div class="stat-label">Active Now</div>
+            <div class="stat-value">{{ active_exams }}</div>
+        </div>
+    </div>
+    <div class="stat-card fade-in fade-in-3" style="--stat-color: #F59E0B;">
+        <div class="stat-icon"><i class="bi bi-people-fill"></i></div>
+        <div>
+            <div class="stat-label">Total Students</div>
+            <div class="stat-value">{{ total_students }}</div>
+        </div>
+    </div>
+    <div class="stat-card fade-in fade-in-4" style="--stat-color: #7C3AED;">
+        <div class="stat-icon"><i class="bi bi-book-half"></i></div>
+        <div>
+            <div class="stat-label">Subjects</div>
+            <div class="stat-value">{{ allocations|length }}</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Recent Exams -->
+    <div class="col-lg-8">
+        <div class="card fade-in">
+            <div class="card-header">
+                <i class="bi bi-journal-text text-primary"></i>
+                Recent Exams
+                <a href="{% url 'faculty:create_exam' %}" class="btn btn-primary btn-sm ms-auto">
+                    <i class="bi bi-plus-lg me-1"></i>New Exam
+                </a>
+            </div>
+            <div class="card-body p-0">
+                {% if recent_exams %}
+                <div class="table-responsive">
+                    <table class="table mb-0">
+                        <thead>
+                            <tr>
+                                <th>Exam</th>
+                                <th>Subject</th>
+                                <th>Questions</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for exam in recent_exams %}
+                            <tr>
+                                <td>
+                                    <div style="font-weight:600;">{{ exam.title }}</div>
+                                    <div style="font-size:0.8rem;color:var(--text-muted);">
+                                        {{ exam.duration_minutes }} min · {{ exam.total_marks }} marks
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="subject-code">{{ exam.batch_subject.subject_code }}</span>
+                                </td>
+                                <td>
+                                    <span style="font-weight:600;">{{ exam.question_count }}</span>
+                                    <span style="color:var(--text-muted);font-size:0.85rem;"> Qs</span>
+                                </td>
+                                <td>
+                                    <span class="exam-card-status status-{{ exam.status }} position-relative top-0 right-0">
+                                        {{ exam.get_status_display }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <div class="d-flex gap-2">
+                                        <a href="{% url 'faculty:add_question' exam.id %}" class="btn btn-sm btn-outline-primary" title="Add Questions">
+                                            <i class="bi bi-pencil"></i>
+                                        </a>
+                                        <a href="{% url 'faculty:exam_results' exam.id %}" class="btn btn-sm btn-outline-secondary" title="View Results">
+                                            <i class="bi bi-bar-chart"></i>
+                                        </a>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="empty-state">
+                    <div class="empty-state-icon"><i class="bi bi-journal-plus"></i></div>
+                    <div class="empty-state-title">No exams yet</div>
+                    <div class="empty-state-text">Create your first exam to get started.</div>
+                    <a href="{% url 'faculty:create_exam' %}" class="btn btn-primary mt-3">
+                        <i class="bi bi-plus-lg me-2"></i>Create Exam
+                    </a>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- My Subjects & AI Settings -->
+    <div class="col-lg-4 d-flex flex-column gap-4">
+        <!-- AI Validation Toggle -->
+        <div class="card fade-in">
+            <div class="card-header">
+                <i class="bi bi-cpu-fill" style="color:#7C3AED;"></i>
+                AI Answer Validation
+            </div>
+            <div class="card-body">
+                <p style="font-size:0.875rem;color:var(--text-secondary);margin-bottom:14px;">
+                    Real-time AI checks flag potentially incorrect answers as you build exams.
+                </p>
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <div style="font-weight:600;font-size:0.9rem;">
+                            {% if user.ai_validation_enabled %}
+                            <span style="color:var(--brand-success);">
+                                <i class="bi bi-check-circle-fill me-1"></i>Enabled
+                            </span>
+                            {% else %}
+                            <span style="color:var(--text-muted);">
+                                <i class="bi bi-slash-circle me-1"></i>Disabled
+                            </span>
+                            {% endif %}
+                        </div>
+                        <div style="font-size:0.75rem;color:var(--text-muted);">Toggle anytime in settings</div>
+                    </div>
+                    <div class="form-check form-switch mb-0">
+                        <input class="form-check-input" type="checkbox" id="aiToggle"
+                               {% if user.ai_validation_enabled %}checked{% endif %}
+                               onchange="toggleAIValidation(this)"
+                               style="width:44px;height:24px;cursor:pointer;">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- My Subjects -->
+        <div class="card fade-in" style="flex:1;">
+            <div class="card-header">
+                <i class="bi bi-book-fill text-primary"></i>
+                My Subjects
+            </div>
+            <div class="card-body p-0">
+                {% for alloc in allocations %}
+                <div style="padding:14px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;">
+                    <div style="flex:1;">
+                        <div style="font-weight:600;font-size:0.9rem;">{{ alloc.batch_subject.name }}</div>
+                        <div style="font-size:0.75rem;color:var(--text-muted);">
+                            {{ alloc.batch_subject.semester }} &middot;
+                            <span class="subject-code">{{ alloc.batch_subject.subject_code }}</span>
+                        </div>
+                    </div>
+                    <span class="badge" style="background:rgba(79,70,229,0.1);color:#4F46E5;font-size:0.7rem;">
+                        {{ alloc.get_role_display }}
+                    </span>
+                </div>
+                {% empty %}
+                <div class="empty-state py-4">
+                    <div class="empty-state-text">No subjects allocated yet.</div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+async function toggleAIValidation(checkbox) {
+    const resp = await fetch("{% url 'faculty:toggle_ai_validation' %}", {
+        method: 'POST',
+        headers: {'X-CSRFToken': getCookie('csrftoken'), 'Content-Type': 'application/json'}
+    });
+    const data = await resp.json();
+    console.log('AI validation:', data.status);
+}
+</script>
+{% endblock %}

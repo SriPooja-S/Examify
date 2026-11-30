@@ -1,0 +1,46 @@
+{% extends "shared/base.html" %}
+{% block title %}Results — {{ exam.title }}{% endblock %}
+{% block breadcrumb %}<a href="{% url 'faculty:dashboard' %}" style="color:var(--text-muted);text-decoration:none;">Dashboard</a> / <strong>Results</strong>{% endblock %}
+{% block content %}
+<div class="page-header fade-in">
+  <h1 class="page-title">{{ exam.title }}</h1>
+  <p class="page-subtitle"><span class="subject-code">{{ exam.batch_subject.subject_code }}</span> &middot; {{ attempts|length }} submission{{ attempts|length|pluralize }}</p>
+</div>
+<div class="card fade-in">
+  <div class="card-header"><i class="bi bi-bar-chart-fill text-primary"></i> Student Results</div>
+  <div class="card-body p-0">
+    {% if attempts %}
+    <div class="table-responsive">
+      <table class="table mb-0">
+        <thead>
+          <tr><th>Student</th><th>Submitted</th><th>Score</th><th>%</th><th>Grade</th><th>Passed</th><th>Tab Switches</th></tr>
+        </thead>
+        <tbody>
+          {% for attempt in attempts %}
+          <tr>
+            <td><strong>{{ attempt.student.get_full_name|default:attempt.student.username }}</strong></td>
+            <td style="color:var(--text-muted);font-size:0.85rem;">{{ attempt.submit_time|date:"M d, H:i" }}</td>
+            {% if attempt.result %}
+            <td>{{ attempt.result.obtained_marks|floatformat:1 }} / {{ attempt.result.total_marks }}</td>
+            <td><strong>{{ attempt.result.percentage|floatformat:1 }}%</strong></td>
+            <td><span class="subject-code">{{ attempt.result.grade }}</span></td>
+            <td>{% if attempt.result.is_passed %}<span style="color:var(--brand-success);">✓ Yes</span>{% else %}<span style="color:var(--brand-danger);">✗ No</span>{% endif %}</td>
+            {% else %}
+            <td colspan="4" style="color:var(--text-muted);">Result pending</td>
+            {% endif %}
+            <td>{% if attempt.tab_switch_count > 0 %}<span style="color:var(--brand-warning);">{{ attempt.tab_switch_count }}</span>{% else %}0{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <div class="empty-state-icon"><i class="bi bi-inbox"></i></div>
+      <div class="empty-state-title">No submissions yet</div>
+      <div class="empty-state-text">Results will appear here once students submit.</div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,155 @@
+{% extends "shared/base.html" %}
+{% block title %}Result — {{ attempt.exam.title }}{% endblock %}
+
+{% block content %}
+<div style="max-width:900px;margin:0 auto;">
+    <!-- Result Header Card -->
+    <div class="card mb-4 text-center fade-in" style="background:linear-gradient(135deg, #0F0E2E 0%, #1a1266 100%);border:none;">
+        <div class="card-body py-5">
+            <div style="font-size:0.8rem;font-weight:700;text-transform:uppercase;letter-spacing:0.1em;color:rgba(255,255,255,0.5);margin-bottom:12px;">
+                {{ attempt.exam.batch_subject.subject_code }} — {{ attempt.exam.title }}
+            </div>
+
+            <!-- Score Ring -->
+            <div class="result-score-ring mx-auto mb-3">
+                <svg width="160" height="160" viewBox="0 0 160 160">
+                    <circle cx="80" cy="80" r="68" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="10"/>
+                    <circle cx="80" cy="80" r="68" fill="none"
+                            stroke="{% if result.is_passed %}#10B981{% else %}#EF4444{% endif %}"
+                            stroke-width="10"
+                            stroke-dasharray="{{ result.percentage|floatformat:0 }} 100"
+                            stroke-dasharray="{% widthratio result.percentage 100 427 %} 427"
+                            stroke-linecap="round"/>
+                </svg>
+                <div class="score-text">
+                    <div class="score-percentage" style="color:{% if result.is_passed %}#10B981{% else %}#EF4444{% endif %};">
+                        {{ result.percentage|floatformat:1 }}%
+                    </div>
+                    <div style="color:rgba(255,255,255,0.5);font-size:0.8rem;">Score</div>
+                </div>
+            </div>
+
+            <div class="grade-badge mb-3">{{ result.grade }}</div>
+            <div style="font-size:1.5rem;font-weight:800;color:white;margin-bottom:6px;">
+                {% if result.is_passed %}🎉 Passed!{% else %}Better luck next time{% endif %}
+            </div>
+            <div style="color:rgba(255,255,255,0.5);font-size:0.9rem;">
+                {{ result.obtained_marks|floatformat:1 }} / {{ result.total_marks }} marks
+                {% if result.time_taken_mins %}· {{ result.time_taken_mins }} minutes taken{% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Score Breakdown -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-4 fade-in fade-in-1">
+            <div class="card text-center">
+                <div class="card-body py-3">
+                    <div style="font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);">MCQ Score</div>
+                    <div style="font-size:1.75rem;font-weight:800;color:var(--brand-primary);">{{ result.mcq_score|floatformat:1 }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4 fade-in fade-in-2">
+            <div class="card text-center">
+                <div class="card-body py-3">
+                    <div style="font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);">True/False Score</div>
+                    <div style="font-size:1.75rem;font-weight:800;color:var(--brand-info);">{{ result.tf_score|floatformat:1 }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4 fade-in fade-in-3">
+            <div class="card text-center">
+                <div class="card-body py-3">
+                    <div style="font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);">FIB Score (AI)</div>
+                    <div style="font-size:1.75rem;font-weight:800;color:var(--brand-secondary);">{{ result.fib_score|floatformat:1 }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Detailed Answer Review -->
+    <div class="card fade-in">
+        <div class="card-header">
+            <i class="bi bi-list-check text-primary"></i>
+            Answer Review
+        </div>
+        <div class="card-body p-0">
+            {% for ans in answers %}
+            <div style="padding:20px 24px;border-bottom:1px solid var(--border);">
+                <div class="d-flex align-items-start gap-12 mb-3">
+                    <div style="flex-shrink:0;width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:0.8rem;font-weight:700;
+                         background:{% if ans.is_correct %}rgba(16,185,129,0.12){% else %}rgba(239,68,68,0.12){% endif %};
+                         color:{% if ans.is_correct %}#10B981{% else %}#EF4444{% endif %};">
+                        {% if ans.is_correct %}✓{% else %}✗{% endif %}
+                    </div>
+                    <div style="flex:1;">
+                        <div style="font-weight:600;color:var(--text-primary);font-size:0.9375rem;line-height:1.4;margin-bottom:10px;">
+                            {{ ans.question.question_text }}
+                        </div>
+
+                        {% if ans.question.question_type in 'mcq tf' %}
+                        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                            {% for opt in ans.question.options.all %}
+                            <div style="padding:6px 14px;border-radius:6px;font-size:0.875rem;
+                                {% if opt.is_correct %}background:rgba(16,185,129,0.12);color:#065F46;border:1.5px solid #10B981;font-weight:600;{% elif ans.selected_option == opt %}background:rgba(239,68,68,0.12);color:#991B1B;border:1.5px solid #EF4444;{% else %}background:var(--bg-sunken);color:var(--text-muted);border:1.5px solid var(--border);{% endif %}">
+                                {% if opt.is_correct %}<i class="bi bi-check-lg me-1"></i>{% elif ans.selected_option == opt %}<i class="bi bi-x-lg me-1"></i>{% endif %}
+                                {{ opt.option_text }}
+                            </div>
+                            {% endfor %}
+                        </div>
+
+                        {% elif ans.question.question_type == 'fib' %}
+                        <div style="display:flex;flex-direction:column;gap:8px;">
+                            <div style="padding:10px 14px;border-radius:8px;background:var(--bg-sunken);border:1px solid var(--border);">
+                                <div style="font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);margin-bottom:4px;">Your Answer</div>
+                                <div style="font-size:0.9rem;">{{ ans.text_answer|default:"(No answer)" }}</div>
+                            </div>
+                            <div style="padding:10px 14px;border-radius:8px;background:rgba(16,185,129,0.06);border:1px solid rgba(16,185,129,0.2);">
+                                <div style="font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#10B981;margin-bottom:4px;">Correct Answer</div>
+                                <div style="font-size:0.9rem;font-weight:600;">{{ ans.question.correct_answer_text }}</div>
+                            </div>
+                            {% if ans.ai_feedback %}
+                            <div style="display:flex;align-items:center;gap:8px;font-size:0.8rem;color:var(--text-muted);">
+                                <i class="bi bi-cpu" style="color:var(--brand-secondary);"></i>
+                                <span><strong>AI Evaluation:</strong> {{ ans.ai_feedback }}
+                                {% if ans.ai_similarity_score is not None %}
+                                — Similarity: <strong>{{ ans.ai_similarity_score|floatformat:0 }}%</strong>
+                                {% endif %}
+                                </span>
+                            </div>
+                            {% endif %}
+                        </div>
+                        {% endif %}
+
+                        {% if ans.question.explanation %}
+                        <div style="margin-top:10px;padding:10px 14px;border-radius:8px;background:rgba(79,70,229,0.06);border-left:3px solid var(--brand-primary);">
+                            <div style="font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--brand-primary);margin-bottom:4px;">
+                                <i class="bi bi-lightbulb me-1"></i>Explanation
+                            </div>
+                            <div style="font-size:0.875rem;color:var(--text-secondary);">{{ ans.question.explanation }}</div>
+                        </div>
+                        {% endif %}
+                    </div>
+                    <div style="flex-shrink:0;text-align:right;">
+                        <div style="font-size:1rem;font-weight:800;color:{% if ans.is_correct %}#10B981{% else %}#EF4444{% endif %};">
+                            +{{ ans.score_awarded|floatformat:1 }}
+                        </div>
+                        <div style="font-size:0.75rem;color:var(--text-muted);">/ {{ ans.question.marks }}</div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="text-center mt-4 mb-5">
+        <a href="{% url 'student:dashboard' %}" class="btn btn-outline-primary me-3">
+            <i class="bi bi-house me-2"></i>Back to Dashboard
+        </a>
+        <a href="{% url 'student:my_results' %}" class="btn btn-primary">
+            <i class="bi bi-trophy me-2"></i>All Results
+        </a>
+    </div>
+</div>
+{% endblock %}

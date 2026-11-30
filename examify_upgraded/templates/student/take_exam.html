@@ -1,0 +1,286 @@
+{% extends "shared/base.html" %}
+{% block title %}{{ exam.title }}{% endblock %}
+
+{% block content %}
+<!-- Proctoring indicator bar -->
+<div class="proctor-bar" id="proctorBar"></div>
+<div class="proctor-warning-toast" id="proctorToast">
+    ⚠️ Tab switch detected! This will be reported.
+</div>
+
+<div class="exam-container">
+    <!-- Sticky Exam Header -->
+    <div class="exam-header-bar fade-in">
+        <div>
+            <div class="exam-subject-badge">
+                <i class="bi bi-journal-text"></i>
+                {{ exam.batch_subject.subject_code }}
+            </div>
+            <div style="font-weight:700;font-size:0.9375rem;color:var(--text-primary);">{{ exam.title }}</div>
+        </div>
+
+        <div class="d-flex align-items-center gap-20">
+            <!-- Progress -->
+            <div style="min-width:120px;">
+                <div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:4px;">
+                    <span id="answeredCount">0</span> / {{ questions|length }} answered
+                </div>
+                <div class="progress" style="height:6px;">
+                    <div class="progress-bar" id="progressBar" style="width:0%"></div>
+                </div>
+            </div>
+
+            <!-- Timer -->
+            <div class="exam-timer" id="examTimer">
+                <i class="bi bi-clock"></i>
+                <span id="timerDisplay">--:--</span>
+            </div>
+
+            <!-- Submit -->
+            <button class="btn btn-primary" onclick="confirmSubmit()">
+                <i class="bi bi-send-fill me-2"></i>Submit
+            </button>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- Questions -->
+        <div class="col-lg-9">
+            {% for q in questions %}
+            <div class="question-card fade-in" id="qcard-{{ q.id }}" style="animation-delay:{{ forloop.counter0|floatformat:2 }}00ms;">
+                <div class="d-flex align-items-start justify-content-between">
+                    <div class="question-number">Question {{ forloop.counter }}</div>
+                    <span class="marks-badge"><i class="bi bi-star-fill"></i> {{ q.marks }} marks</span>
+                </div>
+                <div class="question-text">{{ q.question_text }}</div>
+
+                {% if q.question_type == 'mcq' %}
+                <div class="options-list">
+                    {% for opt in q.options.all %}
+                    <label class="option-item" id="opt-{{ opt.id }}" onclick="selectOption({{ q.id }}, {{ opt.id }}, this)">
+                        <input type="radio" name="q_{{ q.id }}" value="{{ opt.id }}"
+                               onchange="markAnswered({{ q.id }}, {{ forloop.parentloop.counter }})">
+                        <span>{{ opt.option_text }}</span>
+                    </label>
+                    {% endfor %}
+                </div>
+
+                {% elif q.question_type == 'tf' %}
+                <div class="d-flex gap-3">
+                    {% for opt in q.options.all %}
+                    <label class="option-item flex-fill" style="justify-content:center;cursor:pointer;" onclick="selectOption({{ q.id }}, {{ opt.id }}, this)">
+                        <input type="radio" name="q_{{ q.id }}" value="{{ opt.id }}"
+                               onchange="markAnswered({{ q.id }}, {{ forloop.parentloop.counter }})">
+                        <span style="font-size:1.5rem;">{% if opt.option_text == 'True' %}✅{% else %}❌{% endif %}</span>
+                        <span style="font-weight:700;">{{ opt.option_text }}</span>
+                    </label>
+                    {% endfor %}
+                </div>
+
+                {% elif q.question_type == 'fib' %}
+                <div>
+                    <label class="form-label">Your Answer:</label>
+                    <textarea class="form-control" rows="3"
+                              id="fib-{{ q.id }}"
+                              placeholder="Type your answer here… (spelling variations and synonyms are accepted)"
+                              oninput="markAnsweredFIB({{ q.id }}, {{ forloop.counter }}, this.value)"
+                              style="font-size:1rem;"></textarea>
+                    <div style="font-size:0.8rem;color:var(--text-muted);margin-top:6px;">
+                        <i class="bi bi-cpu me-1"></i>Evaluated by AI — partial credit may apply for near-correct answers.
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+
+            <!-- Bottom Submit -->
+            <div class="d-flex justify-content-center mt-4 mb-5">
+                <button class="btn btn-primary btn-lg px-5" onclick="confirmSubmit()">
+                    <i class="bi bi-send-fill me-2"></i>Submit Exam
+                </button>
+            </div>
+        </div>
+
+        <!-- Question Navigator -->
+        <div class="col-lg-3">
+            <div class="card" style="position:sticky;top:calc(var(--topbar-height) + 96px);">
+                <div class="card-header" style="font-size:0.85rem;">
+                    <i class="bi bi-map text-primary"></i> Navigator
+                </div>
+                <div class="card-body">
+                    <div class="question-nav mb-3" id="questionNav">
+                        {% for q in questions %}
+                        <button class="q-nav-btn" id="nav-{{ q.id }}"
+                                onclick="scrollToQuestion('qcard-{{ q.id }}')">
+                            {{ forloop.counter }}
+                        </button>
+                        {% endfor %}
+                    </div>
+                    <div style="font-size:0.75rem;color:var(--text-muted);">
+                        <div class="d-flex align-items-center gap-2 mb-1">
+                            <div style="width:14px;height:14px;background:var(--brand-success);border-radius:3px;"></div>
+                            Answered
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <div style="width:14px;height:14px;background:var(--bg-sunken);border:1.5px solid var(--border);border-radius:3px;"></div>
+                            Not answered
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Confirm Submit Modal -->
+<div class="modal fade" id="submitModal" tabindex="-1">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content" style="background:var(--bg-surface);border-color:var(--border);">
+            <div class="modal-body text-center py-4">
+                <div style="font-size:3rem;margin-bottom:12px;">📋</div>
+                <h5 style="font-weight:700;">Submit Exam?</h5>
+                <p style="color:var(--text-muted);font-size:0.9rem;">
+                    You've answered <strong id="modalAnsweredCount">0</strong> of {{ questions|length }} questions.
+                    This cannot be undone.
+                </p>
+                <div class="d-flex gap-2 justify-content-center mt-3">
+                    <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button class="btn btn-primary" onclick="submitExam()">Yes, Submit</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const ATTEMPT_ID = {{ attempt.id }};
+const DURATION_SECONDS = {{ duration_seconds }};
+const TOTAL_QUESTIONS = {{ questions|length }};
+
+let answers = {};  // {question_id: option_id or text}
+let answeredSet = new Set();
+let timeLeft = DURATION_SECONDS;
+let tabSwitchCount = 0;
+
+// ─── TIMER ───────────────────────────────────────────────────────────────────
+const timerDisplay = document.getElementById('timerDisplay');
+const timerEl = document.getElementById('examTimer');
+
+function tick() {
+    if (timeLeft <= 0) {
+        submitExam(true);
+        return;
+    }
+    const m = Math.floor(timeLeft / 60).toString().padStart(2,'0');
+    const s = (timeLeft % 60).toString().padStart(2,'0');
+    timerDisplay.textContent = `${m}:${s}`;
+
+    timerEl.className = 'exam-timer' +
+        (timeLeft < 300 ? ' danger' : timeLeft < 600 ? ' warning' : '');
+    timeLeft--;
+}
+tick();
+setInterval(tick, 1000);
+
+// ─── ANSWERING ────────────────────────────────────────────────────────────────
+function selectOption(qId, optId, el) {
+    answers[qId] = optId;
+    document.querySelectorAll(`[id^="opt-"]`).forEach(o => {
+        if (o.id.startsWith('opt-') && document.querySelector(`input[name="q_${qId}"]`)) {
+            o.classList.remove('selected');
+        }
+    });
+    el.classList.add('selected');
+}
+
+function markAnswered(qId, num) {
+    answeredSet.add(qId);
+    const card = document.getElementById('qcard-' + qId);
+    if (card) card.classList.add('answered');
+    const nav = document.getElementById('nav-' + qId);
+    if (nav) nav.classList.add('answered');
+    updateProgress();
+}
+
+function markAnsweredFIB(qId, num, val) {
+    answers[qId] = val;
+    if (val.trim()) {
+        answeredSet.add(qId);
+        document.getElementById('qcard-' + qId)?.classList.add('answered');
+        document.getElementById('nav-' + qId)?.classList.add('answered');
+    } else {
+        answeredSet.delete(qId);
+        document.getElementById('qcard-' + qId)?.classList.remove('answered');
+        document.getElementById('nav-' + qId)?.classList.remove('answered');
+    }
+    updateProgress();
+}
+
+function updateProgress() {
+    const count = answeredSet.size;
+    document.getElementById('answeredCount').textContent = count;
+    const pct = Math.round((count / TOTAL_QUESTIONS) * 100);
+    document.getElementById('progressBar').style.width = pct + '%';
+}
+
+// ─── NAVIGATION ───────────────────────────────────────────────────────────────
+function scrollToQuestion(cardId) {
+    document.getElementById(cardId)?.scrollIntoView({behavior:'smooth', block:'center'});
+}
+
+// ─── SUBMISSION ───────────────────────────────────────────────────────────────
+function confirmSubmit() {
+    // Collect current radio answers
+    document.querySelectorAll('input[type="radio"]:checked').forEach(r => {
+        const qId = r.name.replace('q_', '');
+        answers[qId] = r.value;
+    });
+    document.getElementById('modalAnsweredCount').textContent = answeredSet.size;
+    new bootstrap.Modal(document.getElementById('submitModal')).show();
+}
+
+async function submitExam(autoSubmit = false) {
+    bootstrap.Modal.getInstance(document.getElementById('submitModal'))?.hide();
+
+    // Collect FIB answers
+    document.querySelectorAll('[id^="fib-"]').forEach(el => {
+        const qId = el.id.replace('fib-', '');
+        answers[qId] = el.value;
+    });
+
+    const resp = await fetch(`/student/attempt/${ATTEMPT_ID}/submit/`, {
+        method: 'POST',
+        headers: {'Content-Type':'application/json','X-CSRFToken':getCookie('csrftoken')},
+        body: JSON.stringify({answers, auto_submit: autoSubmit, tab_switch_count: tabSwitchCount})
+    });
+
+    if (resp.ok) {
+        window.location.href = `/student/result/${ATTEMPT_ID}/`;
+    }
+}
+
+// ─── PROCTORING ───────────────────────────────────────────────────────────────
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+        tabSwitchCount++;
+        const toast = document.getElementById('proctorToast');
+        toast.classList.add('show');
+        document.getElementById('proctorBar').className = 'proctor-bar danger';
+        setTimeout(() => {
+            toast.classList.remove('show');
+            document.getElementById('proctorBar').className = 'proctor-bar warning';
+        }, 4000);
+    }
+});
+
+// Disable copy-paste, right-click
+document.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && ['c','v','x','a'].includes(e.key.toLowerCase())) {
+        e.preventDefault();
+    }
+});
+</script>
+{% endblock %}

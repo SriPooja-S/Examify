@@ -1,0 +1,472 @@
+{% extends "shared/base.html" %}
+{% block title %}Add Questions — {{ exam.title }}{% endblock %}
+
+{% block breadcrumb %}
+<a href="{% url 'faculty:dashboard' %}" style="color:var(--text-muted);text-decoration:none;">Dashboard</a>
+<i class="bi bi-chevron-right mx-1" style="font-size:10px;color:var(--text-muted);"></i>
+<strong>Add Questions</strong>
+{% endblock %}
+
+{% block content %}
+<div class="page-header fade-in">
+    <div class="d-flex align-items-start justify-content-between flex-wrap gap-3">
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-1">
+                <span class="subject-code">{{ exam.batch_subject.subject_code }}</span>
+                <span style="color:var(--text-muted);">·</span>
+                <span style="font-size:0.85rem;color:var(--text-muted);">{{ exam.batch_subject.name }}</span>
+            </div>
+            <h1 class="page-title">{{ exam.title }}</h1>
+            <p class="page-subtitle">
+                {{ exam.question_count }} question{{ exam.question_count|pluralize }} added &middot;
+                {{ exam.duration_minutes }} min &middot; {{ exam.total_marks }} marks
+            </p>
+        </div>
+        <div class="d-flex gap-2">
+            {% if ai_validation_enabled %}
+            <span class="badge" style="background:rgba(124,58,237,0.1);color:#7C3AED;padding:8px 14px;font-size:0.8rem;border-radius:8px;display:flex;align-items:center;gap:6px;">
+                <i class="bi bi-cpu-fill"></i> AI Validation ON
+            </span>
+            {% endif %}
+            {% if exam.question_count > 0 %}
+            <button class="btn btn-primary" onclick="showPublishModal()">
+                <i class="bi bi-send-fill me-2"></i>Publish Exam
+            </button>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Question Builder -->
+    <div class="col-lg-8">
+        <div class="question-builder fade-in">
+            <div class="builder-tabs">
+                <div class="builder-tab active" onclick="switchTab('mcq', this)">
+                    <i class="bi bi-ui-radios"></i> MCQ
+                </div>
+                <div class="builder-tab" onclick="switchTab('tf', this)">
+                    <i class="bi bi-toggle-on"></i> True / False
+                </div>
+                <div class="builder-tab" onclick="switchTab('fib', this)">
+                    <i class="bi bi-input-cursor-text"></i> Fill in Blank
+                </div>
+            </div>
+
+            <div class="builder-body">
+                <!-- Common: Question Text -->
+                <div class="mb-4">
+                    <label class="form-label">Question Text <span style="color:var(--brand-danger);">*</span></label>
+                    <textarea class="form-control" id="questionText" rows="3"
+                              placeholder="Enter your question here..."
+                              oninput="onQuestionChange()"></textarea>
+                </div>
+
+                <div class="row g-3 mb-4">
+                    <div class="col-sm-4">
+                        <label class="form-label">Marks</label>
+                        <input type="number" class="form-control" id="questionMarks" value="2" min="1" max="20">
+                    </div>
+                    <div class="col-sm-4">
+                        <label class="form-label">Difficulty</label>
+                        <select class="form-select" id="questionDifficulty">
+                            <option value="easy">Easy</option>
+                            <option value="medium" selected>Medium</option>
+                            <option value="hard">Hard</option>
+                        </select>
+                    </div>
+                    <div class="col-sm-4">
+                        <label class="form-label">Explanation (optional)</label>
+                        <input type="text" class="form-control" id="questionExplanation"
+                               placeholder="Shown after result">
+                    </div>
+                </div>
+
+                <!-- MCQ Panel -->
+                <div id="panel-mcq">
+                    <label class="form-label">Answer Options <span style="color:var(--brand-danger);">*</span></label>
+                    <div id="mcq-options">
+                        {% for letter in "ABCD" %}
+                        <div class="option-row" id="opt-row-{{ forloop.counter0 }}">
+                            <span style="width:22px;font-weight:700;color:var(--text-muted);flex-shrink:0;">{{ letter }}</span>
+                            <input type="text" placeholder="Option {{ letter }}" id="opt-text-{{ forloop.counter0 }}"
+                                   oninput="onAnswerChange()">
+                            <label class="correct-toggle">
+                                <input type="radio" name="correct-opt" value="{{ forloop.counter0 }}"
+                                       onchange="markCorrect({{ forloop.counter0 }})">
+                                Correct
+                            </label>
+                            {% if forloop.counter0 > 1 %}
+                            <button class="remove-btn" onclick="removeOption({{ forloop.counter0 }})">
+                                <i class="bi bi-x-lg"></i>
+                            </button>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <button class="btn btn-sm btn-outline-primary mt-2" onclick="addOption()">
+                        <i class="bi bi-plus-lg me-1"></i>Add Option
+                    </button>
+                </div>
+
+                <!-- True/False Panel -->
+                <div id="panel-tf" style="display:none;">
+                    <label class="form-label">Correct Answer</label>
+                    <div class="d-flex gap-3">
+                        <label class="option-row flex-fill" style="cursor:pointer;justify-content:center;">
+                            <input type="radio" name="tf-answer" value="True" id="tf-true" onchange="onAnswerChange()">
+                            <span style="font-weight:600;font-size:1rem;">✅ True</span>
+                        </label>
+                        <label class="option-row flex-fill" style="cursor:pointer;justify-content:center;">
+                            <input type="radio" name="tf-answer" value="False" id="tf-false" onchange="onAnswerChange()">
+                            <span style="font-weight:600;font-size:1rem;">❌ False</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- FIB Panel -->
+                <div id="panel-fib" style="display:none;">
+                    <div class="mb-3">
+                        <label class="form-label">
+                            Correct Answer <span style="color:var(--brand-danger);">*</span>
+                            <span style="font-weight:400;color:var(--text-muted);"> — Use ___ in question text to mark the blank</span>
+                        </label>
+                        <input type="text" class="form-control" id="fib-answer"
+                               placeholder="Primary correct answer" oninput="onAnswerChange()">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Accepted Variants
+                            <span style="font-weight:400;color:var(--text-muted);"> (pipe-separated, e.g. ML|Machine Learning)</span>
+                        </label>
+                        <input type="text" class="form-control" id="fib-variants"
+                               placeholder="synonym1|synonym2|abbreviation">
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-sm-6">
+                            <label class="form-label">Evaluation Mode</label>
+                            <select class="form-select" id="fib-eval-mode">
+                                <option value="semantic" selected>🧠 Semantic (AI-powered)</option>
+                                <option value="fuzzy">🔤 Fuzzy (Spell-tolerant)</option>
+                                <option value="exact">🎯 Exact Match</option>
+                            </select>
+                        </div>
+                        <div class="col-sm-6 d-flex align-items-end">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="fib-partial" checked>
+                                <label class="form-check-label" for="fib-partial">
+                                    Allow partial credit
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- AI Validation Warning Box -->
+                <div class="ai-warning-box" id="aiWarningBox">
+                    <div class="ai-warning-header">
+                        <i class="bi bi-exclamation-triangle-fill" style="color:#F59E0B;font-size:18px;"></i>
+                        AI Validation Alert
+                    </div>
+                    <p class="ai-warning-text" id="aiWarningText">
+                        The provided answer may be incorrect or inconsistent. Please review the question or answer.
+                    </p>
+                    <ul class="ai-warning-text" id="aiSuggestions" style="margin-bottom:12px;padding-left:18px;"></ul>
+                    <div class="ai-warning-actions">
+                        <button class="btn btn-sm btn-warning" onclick="proceedWithWarning()">
+                            <i class="bi bi-skip-forward-fill me-1"></i>Proceed Anyway
+                        </button>
+                        <button class="btn btn-sm btn-outline-secondary" onclick="dismissWarning()">
+                            <i class="bi bi-pencil me-1"></i>Review Answer
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Save Button -->
+                <div class="d-flex justify-content-end mt-4 pt-3" style="border-top:1px solid var(--border);">
+                    <button class="btn btn-primary px-4" id="saveQuestionBtn" onclick="saveQuestion()">
+                        <i class="bi bi-plus-circle-fill me-2"></i>Add Question
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Added Questions Sidebar -->
+    <div class="col-lg-4">
+        <div class="card fade-in" style="position:sticky;top:calc(var(--topbar-height) + 24px);">
+            <div class="card-header">
+                <i class="bi bi-list-ol text-primary"></i>
+                Questions Added
+                <span class="badge bg-primary ms-auto rounded-pill">{{ exam.question_count }}</span>
+            </div>
+            <div class="card-body p-0" id="questionsListPanel" style="max-height:500px;overflow-y:auto;">
+                {% for q in questions %}
+                <div class="question-list-item" style="padding:14px 18px;border-bottom:1px solid var(--border);">
+                    <div style="display:flex;align-items:flex-start;gap:10px;">
+                        <span style="flex-shrink:0;width:24px;height:24px;background:rgba(79,70,229,0.1);color:#4F46E5;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:0.75rem;font-weight:700;">
+                            {{ forloop.counter }}
+                        </span>
+                        <div style="flex:1;min-width:0;">
+                            <div style="font-size:0.85rem;font-weight:600;color:var(--text-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                                {{ q.question_text|truncatechars:50 }}
+                            </div>
+                            <div style="font-size:0.75rem;color:var(--text-muted);margin-top:2px;display:flex;gap:8px;">
+                                <span>{{ q.get_question_type_display }}</span>
+                                <span>·</span>
+                                <span>{{ q.marks }} mk</span>
+                                {% if q.ai_warning_shown %}
+                                <span>· <i class="bi bi-exclamation-triangle text-warning"></i></span>
+                                {% endif %}
+                            </div>
+                        </div>
+                        <button onclick="deleteQuestion({{ q.id }})"
+                                style="background:none;border:none;color:var(--text-muted);cursor:pointer;padding:2px;">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </div>
+                </div>
+                {% empty %}
+                <div class="empty-state py-4">
+                    <div class="empty-state-icon" style="width:48px;height:48px;font-size:20px;">
+                        <i class="bi bi-question-circle"></i>
+                    </div>
+                    <div class="empty-state-text">Questions appear here as you add them.</div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Publish Modal -->
+<div class="modal fade" id="publishModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content" style="background:var(--bg-surface);border-color:var(--border);">
+            <div class="modal-header" style="border-color:var(--border);">
+                <h5 class="modal-title fw-700">Publish Exam</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form method="post" action="{% url 'faculty:publish_exam' exam.id %}">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label class="form-label">Start Date & Time</label>
+                        <input type="datetime-local" name="start_time" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">End Date & Time</label>
+                        <input type="datetime-local" name="end_time" class="form-control" required>
+                    </div>
+                    <div class="modal-footer" style="border:none;padding:0;margin-top:16px;">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-send-fill me-2"></i>Publish Now
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const EXAM_ID = {{ exam.id }};
+const AI_ENABLED = {% if ai_validation_enabled %}true{% else %}false{% endif %};
+let currentQType = 'mcq';
+let optionCount = 4;
+let aiWarningAcknowledged = false;
+let validationTimer = null;
+
+function switchTab(type, el) {
+    document.querySelectorAll('.builder-tab').forEach(t => t.classList.remove('active'));
+    el.classList.add('active');
+    currentQType = type;
+    document.getElementById('panel-mcq').style.display = type === 'mcq' ? 'block' : 'none';
+    document.getElementById('panel-tf').style.display  = type === 'tf'  ? 'block' : 'none';
+    document.getElementById('panel-fib').style.display = type === 'fib' ? 'block' : 'none';
+    aiWarningAcknowledged = false;
+    hideWarning();
+}
+
+function onQuestionChange() { scheduleValidation(); }
+function onAnswerChange()   { scheduleValidation(); }
+
+function scheduleValidation() {
+    if (!AI_ENABLED) return;
+    clearTimeout(validationTimer);
+    validationTimer = setTimeout(runValidation, 900);
+}
+
+async function runValidation() {
+    const question = document.getElementById('questionText').value.trim();
+    const answer   = getAnswerText();
+    if (!question || !answer) return;
+
+    const resp = await fetch("{% url 'faculty:validate_answer' %}", {
+        method: 'POST',
+        headers: {'Content-Type':'application/json','X-CSRFToken':getCookie('csrftoken')},
+        body: JSON.stringify({question_text:question, answer_text:answer, question_type:currentQType})
+    });
+    const data = await resp.json();
+
+    if (data.is_suspicious && !aiWarningAcknowledged) {
+        document.getElementById('aiWarningText').textContent = data.message;
+        const ul = document.getElementById('aiSuggestions');
+        ul.innerHTML = '';
+        (data.suggestions || []).forEach(s => {
+            const li = document.createElement('li');
+            li.textContent = s;
+            ul.appendChild(li);
+        });
+        document.getElementById('aiWarningBox').classList.add('show');
+    } else {
+        hideWarning();
+    }
+}
+
+function getAnswerText() {
+    if (currentQType === 'mcq') {
+        const sel = document.querySelector('input[name="correct-opt"]:checked');
+        if (!sel) return '';
+        return document.getElementById('opt-text-' + sel.value).value;
+    } else if (currentQType === 'tf') {
+        const sel = document.querySelector('input[name="tf-answer"]:checked');
+        return sel ? sel.value : '';
+    } else {
+        return document.getElementById('fib-answer').value;
+    }
+}
+
+function proceedWithWarning() {
+    aiWarningAcknowledged = true;
+    hideWarning();
+}
+function dismissWarning() { hideWarning(); }
+function hideWarning() { document.getElementById('aiWarningBox').classList.remove('show'); }
+
+function markCorrect(idx) {
+    document.querySelectorAll('.option-row').forEach((row, i) => {
+        row.classList.toggle('correct-row', i === idx);
+    });
+    onAnswerChange();
+}
+
+function addOption() {
+    const labels = 'ABCDEFGH';
+    const container = document.getElementById('mcq-options');
+    const div = document.createElement('div');
+    div.className = 'option-row';
+    div.id = `opt-row-${optionCount}`;
+    div.innerHTML = `
+        <span style="width:22px;font-weight:700;color:var(--text-muted);flex-shrink:0;">${labels[optionCount]}</span>
+        <input type="text" placeholder="Option ${labels[optionCount]}" id="opt-text-${optionCount}" oninput="onAnswerChange()">
+        <label class="correct-toggle">
+            <input type="radio" name="correct-opt" value="${optionCount}" onchange="markCorrect(${optionCount})">
+            Correct
+        </label>
+        <button class="remove-btn" onclick="removeOption(${optionCount})">
+            <i class="bi bi-x-lg"></i>
+        </button>`;
+    container.appendChild(div);
+    optionCount++;
+}
+
+function removeOption(idx) {
+    const el = document.getElementById('opt-row-' + idx);
+    if (el) el.remove();
+}
+
+async function saveQuestion() {
+    const btn = document.getElementById('saveQuestionBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Saving...';
+
+    let options_json = '[]';
+    if (currentQType === 'mcq') {
+        const opts = [];
+        document.querySelectorAll('.option-row').forEach((row, i) => {
+            const inp = row.querySelector('input[type="text"]');
+            const radio = row.querySelector('input[type="radio"]');
+            if (inp && inp.value.trim()) {
+                opts.push({text: inp.value.trim(), is_correct: radio && radio.checked});
+            }
+        });
+        options_json = JSON.stringify(opts);
+    } else if (currentQType === 'tf') {
+        const sel = document.querySelector('input[name="tf-answer"]:checked');
+        const val = sel ? sel.value : 'True';
+        options_json = JSON.stringify([
+            {text: 'True',  is_correct: val === 'True'},
+            {text: 'False', is_correct: val === 'False'},
+        ]);
+    }
+
+    const formData = new FormData();
+    formData.append('question_text', document.getElementById('questionText').value);
+    formData.append('question_type', currentQType);
+    formData.append('marks', document.getElementById('questionMarks').value);
+    formData.append('difficulty', document.getElementById('questionDifficulty').value);
+    formData.append('explanation', document.getElementById('questionExplanation').value);
+    formData.append('options_json', options_json);
+    formData.append('ai_override', aiWarningAcknowledged ? 'true' : 'false');
+
+    if (currentQType === 'fib') {
+        formData.append('correct_answer', document.getElementById('fib-answer').value);
+        formData.append('accepted_answers', document.getElementById('fib-variants').value);
+        formData.append('eval_mode', document.getElementById('fib-eval-mode').value);
+        formData.append('partial_credit', document.getElementById('fib-partial').checked ? 'true' : 'false');
+    }
+
+    formData.append('csrfmiddlewaretoken', getCookie('csrftoken'));
+
+    const resp = await fetch(`/faculty/exam/${EXAM_ID}/save-question/`, {method:'POST', body:formData});
+    const data = await resp.json();
+
+    if (data.success) {
+        showToast('Question added successfully!', 'success');
+        resetForm();
+        location.reload();
+    } else {
+        showToast('Error saving question. Please try again.', 'danger');
+    }
+
+    btn.disabled = false;
+    btn.innerHTML = '<i class="bi bi-plus-circle-fill me-2"></i>Add Question';
+}
+
+function resetForm() {
+    document.getElementById('questionText').value = '';
+    document.getElementById('questionExplanation').value = '';
+    document.getElementById('fib-answer') && (document.getElementById('fib-answer').value = '');
+    document.getElementById('fib-variants') && (document.getElementById('fib-variants').value = '');
+    document.querySelectorAll('input[type="radio"]').forEach(r => r.checked = false);
+    document.querySelectorAll('.option-row').forEach(r => r.classList.remove('correct-row'));
+    aiWarningAcknowledged = false;
+    hideWarning();
+}
+
+async function deleteQuestion(qid) {
+    if (!confirm('Delete this question?')) return;
+    const resp = await fetch(`/faculty/question/${qid}/delete/`, {
+        method: 'POST',
+        headers: {'X-CSRFToken': getCookie('csrftoken')}
+    });
+    if (resp.ok) { location.reload(); }
+}
+
+function showPublishModal() {
+    new bootstrap.Modal(document.getElementById('publishModal')).show();
+}
+
+function showToast(msg, type) {
+    const toast = document.createElement('div');
+    toast.className = `proctor-warning-toast show`;
+    toast.style.background = type === 'success' ? 'rgba(16,185,129,0.95)' : 'rgba(239,68,68,0.95)';
+    toast.textContent = msg;
+    document.body.appendChild(toast);
+    setTimeout(() => { toast.classList.remove('show'); setTimeout(() => toast.remove(), 400); }, 3000);
+}
+</script>
+{% endblock %}
