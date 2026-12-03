@@ -1,11 +1,32 @@
 {% extends "shared/base.html" %}
 {% block title %}Results — {{ exam.title }}{% endblock %}
-{% block breadcrumb %}<a href="{% url 'faculty:dashboard' %}" style="color:var(--text-muted);text-decoration:none;">Dashboard</a> / <strong>Results</strong>{% endblock %}
+{% block breadcrumb %}<a href="{% url 'faculty:results_overview' %}" style="color:var(--text-muted);text-decoration:none;">Results</a> / <strong>{{ exam.title }}</strong>{% endblock %}
+
 {% block content %}
 <div class="page-header fade-in">
   <h1 class="page-title">{{ exam.title }}</h1>
   <p class="page-subtitle"><span class="subject-code">{{ exam.batch_subject.subject_code }}</span> &middot; {{ attempts|length }} submission{{ attempts|length|pluralize }}</p>
 </div>
+
+<div class="stats-grid mb-4">
+  <div class="stat-card" style="--stat-color:#4F46E5;">
+    <div class="stat-icon"><i class="bi bi-people-fill"></i></div>
+    <div><div class="stat-label">Submissions</div><div class="stat-value">{{ attempts|length }}</div></div>
+  </div>
+  <div class="stat-card" style="--stat-color:#06B6D4;">
+    <div class="stat-icon"><i class="bi bi-graph-up"></i></div>
+    <div><div class="stat-label">Average Score</div><div class="stat-value" data-suffix="%">{{ avg_pct|floatformat:0 }}%</div></div>
+  </div>
+  <div class="stat-card" style="--stat-color:#10B981;">
+    <div class="stat-icon"><i class="bi bi-check-circle-fill"></i></div>
+    <div><div class="stat-label">Passed</div><div class="stat-value">{{ passed_count }}</div></div>
+  </div>
+  <div class="stat-card" style="--stat-color:#EF4444;">
+    <div class="stat-icon"><i class="bi bi-shield-exclamation"></i></div>
+    <div><div class="stat-label">Proctoring Flags</div><div class="stat-value">{{ flagged_count }}</div></div>
+  </div>
+</div>
+
 <div class="card fade-in">
   <div class="card-header"><i class="bi bi-bar-chart-fill text-primary"></i> Student Results</div>
   <div class="card-body p-0">
@@ -13,7 +34,7 @@
     <div class="table-responsive">
       <table class="table mb-0">
         <thead>
-          <tr><th>Student</th><th>Submitted</th><th>Score</th><th>%</th><th>Grade</th><th>Passed</th><th>Tab Switches</th></tr>
+          <tr><th>Student</th><th>Submitted</th><th>Score</th><th>%</th><th>Grade</th><th>Passed</th><th>Proctoring</th><th>Action</th></tr>
         </thead>
         <tbody>
           {% for attempt in attempts %}
@@ -28,7 +49,18 @@
             {% else %}
             <td colspan="4" style="color:var(--text-muted);">Result pending</td>
             {% endif %}
-            <td>{% if attempt.tab_switch_count > 0 %}<span style="color:var(--brand-warning);">{{ attempt.tab_switch_count }}</span>{% else %}0{% endif %}</td>
+            <td>
+              {% if attempt.is_proctoring_flagged %}
+              <span class="badge bg-danger">Flagged ({{ attempt.tab_switch_count }} tabs)</span>
+              {% elif attempt.tab_switch_count > 0 %}
+              <span class="badge bg-warning text-dark">{{ attempt.tab_switch_count }} tab switch</span>
+              {% else %}
+              <span style="color:var(--text-muted);">Clean</span>
+              {% endif %}
+            </td>
+            <td>
+              <a href="{% url 'faculty:attempt_detail' attempt.id %}" class="btn btn-sm btn-outline-primary">Review / Grade</a>
+            </td>
           </tr>
           {% endfor %}
         </tbody>

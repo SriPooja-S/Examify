@@ -1,0 +1,62 @@
+{% extends "shared/base.html" %}
+{% block title %}Results Overview{% endblock %}
+{% block breadcrumb %}<a href="{% url 'faculty:dashboard' %}" style="color:var(--text-muted);text-decoration:none;">Dashboard</a> / <strong>Results Overview</strong>{% endblock %}
+
+{% block content %}
+<div class="page-header fade-in">
+  <h1 class="page-title">Results Overview</h1>
+  <p class="page-subtitle">Aggregate performance and proctoring flags across all your exams.</p>
+</div>
+
+<div class="card fade-in">
+  <div class="card-header"><i class="bi bi-bar-chart-fill text-primary"></i> Exam Analytics</div>
+  <div class="card-body p-0">
+    {% if exam_summaries %}
+    <div class="table-responsive">
+      <table class="table mb-0">
+        <thead>
+          <tr>
+            <th>Exam</th>
+            <th>Subject</th>
+            <th>Submissions</th>
+            <th>Avg Score</th>
+            <th>Pass Rate</th>
+            <th>Flagged</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in exam_summaries %}
+          <tr>
+            <td><strong>{{ row.exam.title }}</strong></td>
+            <td><span class="subject-code">{{ row.exam.batch_subject.subject_code }}</span></td>
+            <td>{{ row.submissions }}</td>
+            <td>{% if row.avg_pct is not None %}<strong>{{ row.avg_pct }}%</strong>{% else %}—{% endif %}</td>
+            <td>{% if row.pass_rate is not None %}{{ row.pass_rate }}%{% else %}—{% endif %}</td>
+            <td>
+              {% if row.flagged > 0 %}
+              <span class="badge bg-danger">{{ row.flagged }} flagged</span>
+              {% else %}
+              <span style="color:var(--text-muted);">0</span>
+              {% endif %}
+            </td>
+            <td>
+              <a href="{% url 'faculty:exam_results' row.exam.id %}" class="btn btn-sm btn-outline-primary">
+                View Breakdown
+              </a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <div class="empty-state-icon"><i class="bi bi-bar-chart"></i></div>
+      <div class="empty-state-title">No exams yet</div>
+      <div class="empty-state-text">Create and publish an exam to see analytics here.</div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,67 @@
+{% extends "shared/base.html" %}
+{% block title %}Available Exams{% endblock %}
+{% block breadcrumb %}<a href="{% url 'student:dashboard' %}" style="color:var(--text-muted);text-decoration:none;">Dashboard</a> / <strong>Available Exams</strong>{% endblock %}
+
+{% block content %}
+<div class="page-header fade-in">
+  <h1 class="page-title">Available Exams</h1>
+  <p class="page-subtitle">Live and upcoming scheduled exams for your enrolled batch.</p>
+</div>
+
+<h5 class="fw-700 mb-3"><i class="bi bi-play-circle-fill text-success me-2"></i>Live Now ({{ live_exams|length }})</h5>
+{% if live_exams %}
+<div class="row g-3 mb-5">
+  {% for exam in live_exams %}
+  <div class="col-md-6 col-lg-4 fade-in">
+    <div class="exam-card">
+      <span class="exam-card-status status-active">Active</span>
+      <div class="exam-subject-badge"><i class="bi bi-tag"></i> {{ exam.batch_subject.subject_code }}</div>
+      <div class="exam-title">{{ exam.title }}</div>
+      <div class="exam-meta">
+        <div class="exam-meta-item"><i class="bi bi-clock"></i> {{ exam.duration_minutes }} min</div>
+        <div class="exam-meta-item"><i class="bi bi-star"></i> {{ exam.total_marks }} marks</div>
+        <div class="exam-meta-item"><i class="bi bi-question-circle"></i> {{ exam.question_count }} Qs</div>
+      </div>
+      <a href="{% url 'student:start_exam' exam.id %}" class="btn btn-primary w-100 mt-3">
+        {% if exam.id in in_progress_map %}
+        <i class="bi bi-arrow-repeat me-2"></i>Resume Exam
+        {% else %}
+        <i class="bi bi-play-fill me-2"></i>Start Exam
+        {% endif %}
+      </a>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card mb-5">
+  <div class="empty-state py-4">
+    <div class="empty-state-icon"><i class="bi bi-calendar-check"></i></div>
+    <div class="empty-state-title">No live exams right now</div>
+    <div class="empty-state-text">Check upcoming scheduled exams below.</div>
+  </div>
+</div>
+{% endif %}
+
+{% if upcoming_exams %}
+<h5 class="fw-700 mb-3"><i class="bi bi-clock-history text-primary me-2"></i>Upcoming Scheduled ({{ upcoming_exams|length }})</h5>
+<div class="row g-3">
+  {% for exam in upcoming_exams %}
+  <div class="col-md-6 col-lg-4 fade-in">
+    <div class="exam-card">
+      <span class="exam-card-status status-published">Scheduled</span>
+      <div class="exam-subject-badge"><i class="bi bi-tag"></i> {{ exam.batch_subject.subject_code }}</div>
+      <div class="exam-title">{{ exam.title }}</div>
+      <div class="exam-meta">
+        <div class="exam-meta-item"><i class="bi bi-calendar-event"></i> Starts {{ exam.start_time|date:"M d, H:i" }}</div>
+        <div class="exam-meta-item"><i class="bi bi-clock"></i> {{ exam.duration_minutes }} min</div>
+      </div>
+      <button type="button" class="btn btn-outline-secondary w-100 mt-3" disabled>
+        <i class="bi bi-lock me-2"></i>Not Yet Active
+      </button>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,107 @@
+{% extends "shared/base.html" %}
+{% block title %}My Exams{% endblock %}
+{% block breadcrumb %}<a href="{% url 'faculty:dashboard' %}" style="color:var(--text-muted);text-decoration:none;">Dashboard</a> / <strong>My Exams</strong>{% endblock %}
+
+{% block content %}
+<div class="page-header fade-in d-flex align-items-center justify-content-between flex-wrap gap-3">
+  <div>
+    <h1 class="page-title">My Exams</h1>
+    <p class="page-subtitle">Manage drafts, live exams, schedules, and student submissions.</p>
+  </div>
+  <a href="{% url 'faculty:create_exam' %}" class="btn btn-primary">
+    <i class="bi bi-plus-lg me-2"></i>Create Exam
+  </a>
+</div>
+
+<div class="card mb-4 fade-in">
+  <div class="card-body">
+    <form method="get" class="row g-3 align-items-end">
+      <div class="col-md-6">
+        <label class="form-label">Search</label>
+        <input type="text" name="q" value="{{ search_q }}" class="form-control" placeholder="Search by exam title or subject code (e.g. 23XW11)...">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Status</label>
+        <select name="status" class="form-select">
+          <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All Statuses</option>
+          <option value="draft" {% if status_filter == 'draft' %}selected{% endif %}>Draft</option>
+          <option value="published" {% if status_filter == 'published' %}selected{% endif %}>Scheduled</option>
+          <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active Now</option>
+          <option value="closed" {% if status_filter == 'closed' %}selected{% endif %}>Closed</option>
+        </select>
+      </div>
+      <div class="col-md-2">
+        <button type="submit" class="btn btn-outline-primary w-100"><i class="bi bi-funnel me-1"></i>Filter</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card fade-in">
+  <div class="card-header"><i class="bi bi-journal-text text-primary"></i> Exams ({{ exams|length }})</div>
+  <div class="card-body p-0">
+    {% if exams %}
+    <div class="table-responsive">
+      <table class="table mb-0">
+        <thead>
+          <tr>
+            <th>Exam</th>
+            <th>Subject</th>
+            <th>Qs / Marks</th>
+            <th>Status</th>
+            <th>Window</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for exam in exams %}
+          <tr>
+            <td>
+              <div style="font-weight:600;">{{ exam.title }}</div>
+              <div style="font-size:0.8rem;color:var(--text-muted);">{{ exam.duration_minutes }} min &middot; Pass: {{ exam.pass_marks }}</div>
+            </td>
+            <td>
+              <span class="subject-code">{{ exam.batch_subject.subject_code }}</span>
+              <div style="font-size:0.75rem;color:var(--text-muted);margin-top:2px;">{{ exam.batch_subject.name }}</div>
+            </td>
+            <td><strong>{{ exam.question_count }}</strong> Qs &middot; {{ exam.total_marks }} mk</td>
+            <td>
+              <span class="exam-card-status status-{{ exam.effective_status }} position-relative top-0 right-0">
+                {{ exam.effective_status_display }}
+              </span>
+            </td>
+            <td style="font-size:0.8rem;color:var(--text-muted);">
+              {% if exam.start_time %}{{ exam.start_time|date:"M d, H:i" }} – {{ exam.end_time|date:"M d, H:i" }}{% else %}Not scheduled{% endif %}
+            </td>
+            <td>
+              <div class="d-flex gap-1 flex-wrap">
+                <a href="{% url 'faculty:add_question' exam.id %}" class="btn btn-sm btn-outline-primary" title="Questions"><i class="bi bi-list-check"></i></a>
+                <a href="{% url 'faculty:edit_exam' exam.id %}" class="btn btn-sm btn-outline-secondary" title="Edit"><i class="bi bi-pencil"></i></a>
+                <a href="{% url 'faculty:exam_results' exam.id %}" class="btn btn-sm btn-outline-info" title="Results"><i class="bi bi-bar-chart"></i></a>
+                {% if exam.effective_status != 'closed' and exam.status != 'draft' %}
+                <form method="post" action="{% url 'faculty:close_exam' exam.id %}" style="display:inline;">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-sm btn-outline-warning" title="Close Exam" onclick="return confirm('Close this exam now?')"><i class="bi bi-stop-circle"></i></button>
+                </form>
+                {% endif %}
+                <form method="post" action="{% url 'faculty:delete_exam' exam.id %}" style="display:inline;">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete Exam" onclick="return confirm('Delete this exam and all its questions?')"><i class="bi bi-trash"></i></button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <div class="empty-state-icon"><i class="bi bi-journal-x"></i></div>
+      <div class="empty-state-title">No matching exams</div>
+      <div class="empty-state-text">Try adjusting filters or create a new exam.</div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

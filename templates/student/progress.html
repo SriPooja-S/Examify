@@ -1,0 +1,101 @@
+{% extends "shared/base.html" %}
+{% block title %}My Progress{% endblock %}
+{% block breadcrumb %}<a href="{% url 'student:dashboard' %}" style="color:var(--text-muted);text-decoration:none;">Dashboard</a> / <strong>Progress</strong>{% endblock %}
+
+{% block content %}
+<div class="page-header fade-in">
+  <h1 class="page-title">Academic Progress</h1>
+  <p class="page-subtitle">Track your performance trends across exams and subjects.</p>
+</div>
+
+<div class="stats-grid mb-4">
+  <div class="stat-card" style="--stat-color:#4F46E5;">
+    <div class="stat-icon"><i class="bi bi-check2-circle"></i></div>
+    <div><div class="stat-label">Exams Completed</div><div class="stat-value">{{ total_attempts }}</div></div>
+  </div>
+  <div class="stat-card" style="--stat-color:#10B981;">
+    <div class="stat-icon"><i class="bi bi-patch-check-fill"></i></div>
+    <div><div class="stat-label">Exams Passed</div><div class="stat-value">{{ passed_count }}</div></div>
+  </div>
+  <div class="stat-card" style="--stat-color:#F59E0B;">
+    <div class="stat-icon"><i class="bi bi-trophy-fill"></i></div>
+    <div><div class="stat-label">Best Score</div><div class="stat-value" data-suffix="%">{{ best_score|floatformat:0 }}%</div></div>
+  </div>
+  <div class="stat-card" style="--stat-color:#06B6D4;">
+    <div class="stat-icon"><i class="bi bi-graph-up"></i></div>
+    <div><div class="stat-label">Average Score</div><div class="stat-value" data-suffix="%">{{ avg_score|floatformat:0 }}%</div></div>
+  </div>
+</div>
+
+{% if total_attempts > 0 %}
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="card fade-in">
+      <div class="card-header"><i class="bi bi-graph-up-arrow text-primary"></i> Score Trend Over Time</div>
+      <div class="card-body">
+        <canvas id="trendChart" height="140"></canvas>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="card fade-in">
+      <div class="card-header"><i class="bi bi-bar-chart-fill text-success"></i> Subject-Wise Average (%)</div>
+      <div class="card-body">
+        <canvas id="subjectChart" height="140"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+{% else %}
+<div class="card fade-in">
+  <div class="empty-state">
+    <div class="empty-state-icon"><i class="bi bi-graph-up"></i></div>
+    <div class="empty-state-title">No analytics data yet</div>
+    <div class="empty-state-text">Take your first exam to unlock interactive performance charts.</div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if total_attempts > 0 %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+const trendLabels = {{ trend_labels_json|safe }};
+const trendScores = {{ trend_scores_json|safe }};
+const subjectLabels = {{ subject_labels_json|safe }};
+const subjectAvgs = {{ subject_avgs_json|safe }};
+
+new Chart(document.getElementById('trendChart'), {
+  type: 'line',
+  data: {
+    labels: trendLabels,
+    datasets: [{
+      label: 'Score (%)',
+      data: trendScores,
+      borderColor: '#4F46E5',
+      backgroundColor: 'rgba(79,70,229,0.12)',
+      fill: true,
+      tension: 0.35,
+      pointRadius: 5,
+    }]
+  },
+  options: { scales: { y: { min: 0, max: 100 } }, plugins: { legend: { display: false } } }
+});
+
+new Chart(document.getElementById('subjectChart'), {
+  type: 'bar',
+  data: {
+    labels: subjectLabels,
+    datasets: [{
+      label: 'Average (%)',
+      data: subjectAvgs,
+      backgroundColor: 'rgba(16,185,129,0.75)',
+      borderRadius: 6,
+    }]
+  },
+  options: { scales: { y: { min: 0, max: 100 } }, plugins: { legend: { display: false } } }
+});
+</script>
+{% endif %}
+{% endblock %}

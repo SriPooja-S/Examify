@@ -1,0 +1,81 @@
+{% extends "shared/base.html" %}
+{% block title %}Question Bank{% endblock %}
+{% block breadcrumb %}<a href="{% url 'faculty:dashboard' %}" style="color:var(--text-muted);text-decoration:none;">Dashboard</a> / <strong>Question Bank</strong>{% endblock %}
+
+{% block content %}
+<div class="page-header fade-in">
+  <h1 class="page-title">Question Bank</h1>
+  <p class="page-subtitle">Browse and reuse questions across your exams.</p>
+</div>
+
+<div class="card mb-4 fade-in">
+  <div class="card-body">
+    <form method="get" class="row g-3 align-items-end">
+      <div class="col-md-5">
+        <label class="form-label">Search</label>
+        <input type="text" name="q" value="{{ search_q }}" class="form-control" placeholder="Search question text, exam, or subject code...">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label">Type</label>
+        <select name="type" class="form-select">
+          <option value="all" {% if q_type == 'all' %}selected{% endif %}>All Types</option>
+          <option value="mcq" {% if q_type == 'mcq' %}selected{% endif %}>MCQ</option>
+          <option value="tf" {% if q_type == 'tf' %}selected{% endif %}>True / False</option>
+          <option value="fib" {% if q_type == 'fib' %}selected{% endif %}>Fill in the Blank</option>
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label">Difficulty</label>
+        <select name="difficulty" class="form-select">
+          <option value="all" {% if difficulty == 'all' %}selected{% endif %}>All</option>
+          <option value="easy" {% if difficulty == 'easy' %}selected{% endif %}>Easy</option>
+          <option value="medium" {% if difficulty == 'medium' %}selected{% endif %}>Medium</option>
+          <option value="hard" {% if difficulty == 'hard' %}selected{% endif %}>Hard</option>
+        </select>
+      </div>
+      <div class="col-md-2">
+        <button type="submit" class="btn btn-primary w-100">Filter</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card fade-in">
+  <div class="card-header"><i class="bi bi-database-fill text-primary"></i> Questions ({{ questions|length }})</div>
+  <div class="card-body p-0">
+    {% for q in questions %}
+    <div style="padding:16px 20px;border-bottom:1px solid var(--border);">
+      <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+        <div style="flex:1;min-width:260px;">
+          <div style="font-weight:600;margin-bottom:4px;">{{ q.question_text }}</div>
+          <div style="font-size:0.8rem;color:var(--text-muted);display:flex;gap:10px;flex-wrap:wrap;">
+            <span class="subject-code">{{ q.exam.batch_subject.subject_code }}</span>
+            <span>{{ q.get_question_type_display }}</span>
+            <span>&middot; {{ q.marks }} marks</span>
+            <span>&middot; {{ q.get_difficulty_display }}</span>
+            <span>&middot; Answer: <strong>{{ q.correct_answer_text|truncatechars:40 }}</strong></span>
+          </div>
+        </div>
+        {% if my_exams %}
+        <form method="post" action="{% url 'faculty:clone_question' q.id %}" class="d-flex gap-2 align-items-center">
+          {% csrf_token %}
+          <select name="target_exam_id" class="form-select form-select-sm" style="max-width:220px;" required>
+            {% for ex in my_exams %}
+            <option value="{{ ex.id }}">{{ ex.batch_subject.subject_code }} — {{ ex.title|truncatechars:24 }}</option>
+            {% endfor %}
+          </select>
+          <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap"><i class="bi bi-copy me-1"></i>Clone</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+    {% empty %}
+    <div class="empty-state">
+      <div class="empty-state-icon"><i class="bi bi-database"></i></div>
+      <div class="empty-state-title">No questions found</div>
+      <div class="empty-state-text">Questions you add to exams automatically appear in your Question Bank.</div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
