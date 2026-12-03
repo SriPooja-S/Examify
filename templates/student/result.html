@@ -17,7 +17,6 @@
                     <circle cx="80" cy="80" r="68" fill="none"
                             stroke="{% if result.is_passed %}#10B981{% else %}#EF4444{% endif %}"
                             stroke-width="10"
-                            stroke-dasharray="{{ result.percentage|floatformat:0 }} 100"
                             stroke-dasharray="{% widthratio result.percentage 100 427 %} 427"
                             stroke-linecap="round"/>
                 </svg>
@@ -113,8 +112,8 @@
                             <div style="display:flex;align-items:center;gap:8px;font-size:0.8rem;color:var(--text-muted);">
                                 <i class="bi bi-cpu" style="color:var(--brand-secondary);"></i>
                                 <span><strong>AI Evaluation:</strong> {{ ans.ai_feedback }}
-                                {% if ans.ai_similarity_score is not None %}
-                                — Similarity: <strong>{{ ans.ai_similarity_score|floatformat:0 }}%</strong>
+                                {% if ans.ai_similarity_percent is not None %}
+                                — Similarity: <strong>{{ ans.ai_similarity_percent|floatformat:0 }}%</strong>
                                 {% endif %}
                                 </span>
                             </div>

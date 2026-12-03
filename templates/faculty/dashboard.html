@@ -84,8 +84,8 @@
                                     <span style="color:var(--text-muted);font-size:0.85rem;"> Qs</span>
                                 </td>
                                 <td>
-                                    <span class="exam-card-status status-{{ exam.status }} position-relative top-0 right-0">
-                                        {{ exam.get_status_display }}
+                                    <span class="exam-card-status status-{{ exam.effective_status }} position-relative top-0 right-0">
+                                        {{ exam.effective_status_display }}
                                     </span>
                                 </td>
                                 <td>
@@ -131,7 +131,7 @@
                 </p>
                 <div class="d-flex align-items-center justify-content-between">
                     <div>
-                        <div style="font-weight:600;font-size:0.9rem;">
+                        <div id="aiStatusLabel" style="font-weight:600;font-size:0.9rem;">
                             {% if user.ai_validation_enabled %}
                             <span style="color:var(--brand-success);">
                                 <i class="bi bi-check-circle-fill me-1"></i>Enabled
@@ -193,7 +193,13 @@ async function toggleAIValidation(checkbox) {
         headers: {'X-CSRFToken': getCookie('csrftoken'), 'Content-Type': 'application/json'}
     });
     const data = await resp.json();
-    console.log('AI validation:', data.status);
+    const label = document.getElementById('aiStatusLabel');
+    if (label) {
+        label.innerHTML = data.enabled
+            ? '<span style="color:var(--brand-success);"><i class="bi bi-check-circle-fill me-1"></i>Enabled</span>'
+            : '<span style="color:var(--text-muted);"><i class="bi bi-slash-circle me-1"></i>Disabled</span>';
+    }
+    showToast('AI validation ' + (data.enabled ? 'enabled' : 'disabled'), data.enabled ? 'success' : 'info');
 }
 </script>
 {% endblock %}

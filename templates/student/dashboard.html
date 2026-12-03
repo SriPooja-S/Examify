@@ -37,18 +37,14 @@
         <div class="stat-icon"><i class="bi bi-trophy-fill"></i></div>
         <div>
             <div class="stat-label">Best Score</div>
-            <div class="stat-value">
-                {% with best=past_attempts|dictsortreversed:"result.percentage"|first %}
-                    {% if best and best.result %}{{ best.result.percentage|floatformat:0 }}%{% else %}—{% endif %}
-                {% endwith %}
-            </div>
+            <div class="stat-value" data-suffix="%">{% if best_score is not None %}{{ best_score|floatformat:0 }}%{% else %}—{% endif %}</div>
         </div>
     </div>
     <div class="stat-card fade-in fade-in-4" style="--stat-color:#06B6D4;">
         <div class="stat-icon"><i class="bi bi-graph-up"></i></div>
         <div>
             <div class="stat-label">Avg. Score</div>
-            <div class="stat-value" id="avgScore">—</div>
+            <div class="stat-value" data-suffix="%">{% if avg_score is not None %}{{ avg_score|floatformat:0 }}%{% else %}—{% endif %}</div>
         </div>
     </div>
 </div>
@@ -67,8 +63,8 @@
             {% for exam in available_exams %}
             <div class="col-md-6 fade-in" style="animation-delay:{{ forloop.counter0 }}00ms;">
                 <div class="exam-card">
-                    <span class="exam-card-status status-{{ exam.status }}">
-                        {{ exam.get_status_display }}
+                    <span class="exam-card-status status-{{ exam.effective_status }}">
+                        {{ exam.effective_status_display }}
                     </span>
                     <div class="exam-subject-badge">
                         <i class="bi bi-tag"></i>
@@ -94,15 +90,15 @@
                         {% endif %}
                     </div>
 
-                    <a href="{% url 'student:start_exam' exam.id %}"
-                       class="btn btn-primary w-100 mt-3"
-                       {% if not exam.is_live %}disabled{% endif %}>
-                        {% if exam.is_live %}
-                            <i class="bi bi-play-fill me-2"></i>Start Exam
-                        {% else %}
-                            <i class="bi bi-clock me-2"></i>Not Yet Active
-                        {% endif %}
+                    {% if exam.is_live %}
+                    <a href="{% url 'student:start_exam' exam.id %}" class="btn btn-primary w-100 mt-3">
+                        <i class="bi bi-play-fill me-2"></i>Start Exam
                     </a>
+                    {% else %}
+                    <button type="button" class="btn btn-outline-secondary w-100 mt-3" disabled>
+                        <i class="bi bi-clock me-2"></i>Not Yet Active
+                    </button>
+                    {% endif %}
                 </div>
             </div>
             {% endfor %}
@@ -174,21 +170,4 @@
         </div>
     </div>
 </div>
-{% endblock %}
-
-{% block extra_js %}
-<script>
-// Compute average score from past attempts
-(function() {
-    const results = [
-        {% for a in past_attempts %}
-            {% if a.result %}{{ a.result.percentage }},{% endif %}
-        {% endfor %}
-    ];
-    if (results.length) {
-        const avg = results.reduce((a, b) => a + b, 0) / results.length;
-        document.getElementById('avgScore').textContent = avg.toFixed(0) + '%';
-    }
-})();
-</script>
 {% endblock %}

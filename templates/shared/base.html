@@ -27,33 +27,33 @@
         </div>
 
         <nav class="sidebar-nav">
-            {% if user.is_faculty %}
+            {% if user.is_faculty or user.role == 'admin' or user.is_superuser %}
             <a href="{% url 'faculty:dashboard' %}" class="nav-item {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">
                 <i class="bi bi-grid-1x2-fill"></i><span>Dashboard</span>
             </a>
-            <a href="{% url 'faculty:create_exam' %}" class="nav-item {% if 'exam' in request.path %}active{% endif %}">
+            <a href="{% url 'faculty:create_exam' %}" class="nav-item {% if request.resolver_match.url_name == 'create_exam' %}active{% endif %}">
                 <i class="bi bi-plus-circle-fill"></i><span>Create Exam</span>
             </a>
-            <a href="{% url 'faculty:my_exams' %}" class="nav-item">
+            <a href="{% url 'faculty:my_exams' %}" class="nav-item {% if request.resolver_match.url_name in 'my_exams edit_exam add_question' %}active{% endif %}">
                 <i class="bi bi-journal-text"></i><span>My Exams</span>
             </a>
-            <a href="{% url 'faculty:results_overview' %}" class="nav-item">
+            <a href="{% url 'faculty:results_overview' %}" class="nav-item {% if request.resolver_match.url_name in 'results_overview exam_results attempt_detail' %}active{% endif %}">
                 <i class="bi bi-bar-chart-fill"></i><span>Results</span>
             </a>
-            <a href="{% url 'faculty:question_bank' %}" class="nav-item">
+            <a href="{% url 'faculty:question_bank' %}" class="nav-item {% if request.resolver_match.url_name == 'question_bank' %}active{% endif %}">
                 <i class="bi bi-database-fill"></i><span>Question Bank</span>
             </a>
             {% else %}
             <a href="{% url 'student:dashboard' %}" class="nav-item {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">
                 <i class="bi bi-grid-1x2-fill"></i><span>Dashboard</span>
             </a>
-            <a href="{% url 'student:available_exams' %}" class="nav-item">
+            <a href="{% url 'student:available_exams' %}" class="nav-item {% if request.resolver_match.url_name == 'available_exams' %}active{% endif %}">
                 <i class="bi bi-pencil-square"></i><span>Take Exam</span>
             </a>
-            <a href="{% url 'student:my_results' %}" class="nav-item">
+            <a href="{% url 'student:my_results' %}" class="nav-item {% if request.resolver_match.url_name in 'my_results view_result' %}active{% endif %}">
                 <i class="bi bi-trophy-fill"></i><span>My Results</span>
             </a>
-            <a href="{% url 'student:progress' %}" class="nav-item">
+            <a href="{% url 'student:progress' %}" class="nav-item {% if request.resolver_match.url_name == 'progress' %}active{% endif %}">
                 <i class="bi bi-graph-up-arrow"></i><span>Progress</span>
             </a>
             {% endif %}

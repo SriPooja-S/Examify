@@ -84,15 +84,17 @@ document.addEventListener('DOMContentLoaded', () => {
     }, 4000);
   });
 
-  // Animate stat values
+  // Animate stat values while preserving suffixes like '%'
   document.querySelectorAll('.stat-value').forEach(el => {
-    const target = parseInt(el.textContent, 10);
+    const raw = el.textContent.trim();
+    const suffix = el.dataset.suffix || (raw.endsWith('%') ? '%' : '');
+    const target = parseInt(raw, 10);
     if (isNaN(target) || target === 0) return;
     let current = 0;
     const step = Math.max(1, Math.ceil(target / 40));
     const timer = setInterval(() => {
       current = Math.min(current + step, target);
-      el.textContent = current;
+      el.textContent = current + suffix;
       if (current >= target) clearInterval(timer);
     }, 30);
   });

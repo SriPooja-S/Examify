@@ -277,6 +277,8 @@ const AI_ENABLED = {% if ai_validation_enabled %}true{% else %}false{% endif %};
 let currentQType = 'mcq';
 let optionCount = 4;
 let aiWarningAcknowledged = false;
+let lastAiWarningShown = false;
+let lastAiWarningMessage = '';
 let validationTimer = null;
 
 function switchTab(type, el) {
@@ -287,6 +289,8 @@ function switchTab(type, el) {
     document.getElementById('panel-tf').style.display  = type === 'tf'  ? 'block' : 'none';
     document.getElementById('panel-fib').style.display = type === 'fib' ? 'block' : 'none';
     aiWarningAcknowledged = false;
+    lastAiWarningShown = false;
+    lastAiWarningMessage = '';
     hideWarning();
 }
 
@@ -299,20 +303,41 @@ function scheduleValidation() {
     validationTimer = setTimeout(runValidation, 900);
 }
 
+function collectMcqOptions() {
+    const opts = [];
+    document.querySelectorAll('#panel-mcq .option-row').forEach(row => {
+        const inp = row.querySelector('input[type="text"]');
+        const radio = row.querySelector('input[type="radio"]');
+        if (inp && inp.value.trim()) {
+            opts.push({text: inp.value.trim(), is_correct: Boolean(radio && radio.checked)});
+        }
+    });
+    return opts;
+}
+
 async function runValidation() {
     const question = document.getElementById('questionText').value.trim();
     const answer   = getAnswerText();
-    if (!question || !answer) return;
+    if (!question || (!answer && currentQType !== 'mcq')) return;
+
+    const payload = {question_text: question, answer_text: answer, question_type: currentQType};
+    if (currentQType === 'mcq') {
+        payload.options = collectMcqOptions();
+        if (payload.options.length === 0) return;
+    }
 
     const resp = await fetch("{% url 'faculty:validate_answer' %}", {
         method: 'POST',
         headers: {'Content-Type':'application/json','X-CSRFToken':getCookie('csrftoken')},
-        body: JSON.stringify({question_text:question, answer_text:answer, question_type:currentQType})
+        body: JSON.stringify(payload)
     });
     const data = await resp.json();
 
     if (data.is_suspicious && !aiWarningAcknowledged) {
-        document.getElementById('aiWarningText').textContent = data.message;
+        lastAiWarningShown = true;
+        lastAiWarningMessage = data.message || '';
+        const tierBadge = data.tier === 'gemini' ? ' [Gemini AI]' : ' [Local AI]';
+        document.getElementById('aiWarningText').textContent = (data.message || '') + tierBadge;
         const ul = document.getElementById('aiSuggestions');
         ul.innerHTML = '';
         (data.suggestions || []).forEach(s => {
@@ -321,16 +346,19 @@ async function runValidation() {
             ul.appendChild(li);
         });
         document.getElementById('aiWarningBox').classList.add('show');
-    } else {
+    } else if (!data.is_suspicious) {
+        lastAiWarningShown = false;
+        lastAiWarningMessage = '';
         hideWarning();
     }
 }
 
 function getAnswerText() {
     if (currentQType === 'mcq') {
-        const sel = document.querySelector('input[name="correct-opt"]:checked');
+        const sel = document.querySelector('#panel-mcq input[name="correct-opt"]:checked');
         if (!sel) return '';
-        return document.getElementById('opt-text-' + sel.value).value;
+        const inp = document.getElementById('opt-text-' + sel.value);
+        return inp ? inp.value : '';
     } else if (currentQType === 'tf') {
         const sel = document.querySelector('input[name="tf-answer"]:checked');
         return sel ? sel.value : '';
@@ -347,14 +375,15 @@ function dismissWarning() { hideWarning(); }
 function hideWarning() { document.getElementById('aiWarningBox').classList.remove('show'); }
 
 function markCorrect(idx) {
-    document.querySelectorAll('.option-row').forEach((row, i) => {
-        row.classList.toggle('correct-row', i === idx);
+    document.querySelectorAll('#panel-mcq .option-row').forEach(row => {
+        row.classList.toggle('correct-row', row.id === 'opt-row-' + idx);
     });
     onAnswerChange();
 }
 
 function addOption() {
     const labels = 'ABCDEFGH';
+    if (optionCount >= labels.length) return;
     const container = document.getElementById('mcq-options');
     const div = document.createElement('div');
     div.className = 'option-row';
@@ -385,21 +414,18 @@ async function saveQuestion() {
 
     let options_json = '[]';
     if (currentQType === 'mcq') {
-        const opts = [];
-        document.querySelectorAll('.option-row').forEach((row, i) => {
-            const inp = row.querySelector('input[type="text"]');
-            const radio = row.querySelector('input[type="radio"]');
-            if (inp && inp.value.trim()) {
-                opts.push({text: inp.value.trim(), is_correct: radio && radio.checked});
-            }
-        });
-        options_json = JSON.stringify(opts);
+        options_json = JSON.stringify(collectMcqOptions());
     } else if (currentQType === 'tf') {
         const sel = document.querySelector('input[name="tf-answer"]:checked');
-        const val = sel ? sel.value : 'True';
+        if (!sel) {
+            showToast('Please select True or False as the correct answer.', 'danger');
+            btn.disabled = false;
+            btn.innerHTML = '<i class="bi bi-plus-circle-fill me-2"></i>Add Question';
+            return;
+        }
         options_json = JSON.stringify([
-            {text: 'True',  is_correct: val === 'True'},
-            {text: 'False', is_correct: val === 'False'},
+            {text: 'True',  is_correct: sel.value === 'True'},
+            {text: 'False', is_correct: sel.value === 'False'},
         ]);
     }
 
@@ -411,6 +437,8 @@ async function saveQuestion() {
     formData.append('explanation', document.getElementById('questionExplanation').value);
     formData.append('options_json', options_json);
     formData.append('ai_override', aiWarningAcknowledged ? 'true' : 'false');
+    formData.append('ai_warning_shown', lastAiWarningShown ? 'true' : 'false');
+    formData.append('ai_warning_message', lastAiWarningMessage);
 
     if (currentQType === 'fib') {
         formData.append('correct_answer', document.getElementById('fib-answer').value);
@@ -429,7 +457,7 @@ async function saveQuestion() {
         resetForm();
         location.reload();
     } else {
-        showToast('Error saving question. Please try again.', 'danger');
+        showToast(data.error || 'Error saving question. Please try again.', 'danger');
     }
 
     btn.disabled = false;

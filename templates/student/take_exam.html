@@ -46,7 +46,8 @@
     <div class="row g-4">
         <!-- Questions -->
         <div class="col-lg-9">
-            {% for q in questions %}
+            {% for item in question_items %}
+            {% with q=item.question opts=item.options %}
             <div class="question-card fade-in" id="qcard-{{ q.id }}" style="animation-delay:{{ forloop.counter0|floatformat:2 }}00ms;">
                 <div class="d-flex align-items-start justify-content-between">
                     <div class="question-number">Question {{ forloop.counter }}</div>
@@ -56,7 +57,7 @@
 
                 {% if q.question_type == 'mcq' %}
                 <div class="options-list">
-                    {% for opt in q.options.all %}
+                    {% for opt in opts %}
                     <label class="option-item" id="opt-{{ opt.id }}" onclick="selectOption({{ q.id }}, {{ opt.id }}, this)">
                         <input type="radio" name="q_{{ q.id }}" value="{{ opt.id }}"
                                onchange="markAnswered({{ q.id }}, {{ forloop.parentloop.counter }})">
@@ -67,8 +68,8 @@
 
                 {% elif q.question_type == 'tf' %}
                 <div class="d-flex gap-3">
-                    {% for opt in q.options.all %}
-                    <label class="option-item flex-fill" style="justify-content:center;cursor:pointer;" onclick="selectOption({{ q.id }}, {{ opt.id }}, this)">
+                    {% for opt in opts %}
+                    <label class="option-item flex-fill" id="opt-{{ opt.id }}" style="justify-content:center;cursor:pointer;" onclick="selectOption({{ q.id }}, {{ opt.id }}, this)">
                         <input type="radio" name="q_{{ q.id }}" value="{{ opt.id }}"
                                onchange="markAnswered({{ q.id }}, {{ forloop.parentloop.counter }})">
                         <span style="font-size:1.5rem;">{% if opt.option_text == 'True' %}✅{% else %}❌{% endif %}</span>
@@ -86,11 +87,12 @@
                               oninput="markAnsweredFIB({{ q.id }}, {{ forloop.counter }}, this.value)"
                               style="font-size:1rem;"></textarea>
                     <div style="font-size:0.8rem;color:var(--text-muted);margin-top:6px;">
-                        <i class="bi bi-cpu me-1"></i>Evaluated by AI — partial credit may apply for near-correct answers.
+                        <i class="bi bi-cpu me-1"></i>Evaluated by AI — spelling variations, synonyms & conceptual answers accepted.
                     </div>
                 </div>
                 {% endif %}
             </div>
+            {% endwith %}
             {% endfor %}
 
             <!-- Bottom Submit -->
@@ -184,19 +186,49 @@ function tick() {
 tick();
 setInterval(tick, 1000);
 
+const STORAGE_KEY = `examify_attempt_${ATTEMPT_ID}`;
+let isSubmitting = false;
+
+function persistDraft() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(answers)); } catch (_) {}
+}
+
+function restoreDraft() {
+    try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const saved = JSON.parse(raw);
+        Object.entries(saved).forEach(([qId, val]) => {
+            const radio = document.querySelector(`input[name="q_${qId}"][value="${val}"]`);
+            if (radio) {
+                radio.checked = true;
+                const label = radio.closest('.option-item');
+                if (label) selectOption(qId, val, label);
+                markAnswered(qId);
+            } else {
+                const fib = document.getElementById(`fib-${qId}`);
+                if (fib && val) {
+                    fib.value = val;
+                    markAnsweredFIB(qId, 0, val);
+                }
+            }
+        });
+    } catch (_) {}
+}
+
 // ─── ANSWERING ────────────────────────────────────────────────────────────────
 function selectOption(qId, optId, el) {
     answers[qId] = optId;
-    document.querySelectorAll(`[id^="opt-"]`).forEach(o => {
-        if (o.id.startsWith('opt-') && document.querySelector(`input[name="q_${qId}"]`)) {
-            o.classList.remove('selected');
-        }
-    });
+    const card = document.getElementById('qcard-' + qId);
+    if (card) {
+        card.querySelectorAll('.option-item').forEach(o => o.classList.remove('selected'));
+    }
     el.classList.add('selected');
+    persistDraft();
 }
 
 function markAnswered(qId, num) {
-    answeredSet.add(qId);
+    answeredSet.add(String(qId));
     const card = document.getElementById('qcard-' + qId);
     if (card) card.classList.add('answered');
     const nav = document.getElementById('nav-' + qId);
@@ -206,12 +238,13 @@ function markAnswered(qId, num) {
 
 function markAnsweredFIB(qId, num, val) {
     answers[qId] = val;
+    persistDraft();
     if (val.trim()) {
-        answeredSet.add(qId);
+        answeredSet.add(String(qId));
         document.getElementById('qcard-' + qId)?.classList.add('answered');
         document.getElementById('nav-' + qId)?.classList.add('answered');
     } else {
-        answeredSet.delete(qId);
+        answeredSet.delete(String(qId));
         document.getElementById('qcard-' + qId)?.classList.remove('answered');
         document.getElementById('nav-' + qId)?.classList.remove('answered');
     }
@@ -221,7 +254,7 @@ function markAnsweredFIB(qId, num, val) {
 function updateProgress() {
     const count = answeredSet.size;
     document.getElementById('answeredCount').textContent = count;
-    const pct = Math.round((count / TOTAL_QUESTIONS) * 100);
+    const pct = TOTAL_QUESTIONS ? Math.round((count / TOTAL_QUESTIONS) * 100) : 0;
     document.getElementById('progressBar').style.width = pct + '%';
 }
 
@@ -232,7 +265,6 @@ function scrollToQuestion(cardId) {
 
 // ─── SUBMISSION ───────────────────────────────────────────────────────────────
 function confirmSubmit() {
-    // Collect current radio answers
     document.querySelectorAll('input[type="radio"]:checked').forEach(r => {
         const qId = r.name.replace('q_', '');
         answers[qId] = r.value;
@@ -242,9 +274,10 @@ function confirmSubmit() {
 }
 
 async function submitExam(autoSubmit = false) {
+    if (isSubmitting) return;
+    isSubmitting = true;
     bootstrap.Modal.getInstance(document.getElementById('submitModal'))?.hide();
 
-    // Collect FIB answers
     document.querySelectorAll('[id^="fib-"]').forEach(el => {
         const qId = el.id.replace('fib-', '');
         answers[qId] = el.value;
@@ -257,14 +290,29 @@ async function submitExam(autoSubmit = false) {
     });
 
     if (resp.ok) {
+        try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
         window.location.href = `/student/result/${ATTEMPT_ID}/`;
+    } else {
+        isSubmitting = false;
+        showToast('Submission failed. Please try again.', 'danger');
     }
 }
 
-// ─── PROCTORING ───────────────────────────────────────────────────────────────
+// ─── PROCTORING (with real-time backend logging & face-api.js hook) ──────────
+window.reportProctorEvent = async function(eventType, severity = 'medium', details = '') {
+    try {
+        await fetch(`/student/attempt/${ATTEMPT_ID}/proctor-event/`, {
+            method: 'POST',
+            headers: {'Content-Type':'application/json','X-CSRFToken':getCookie('csrftoken')},
+            body: JSON.stringify({event_type: eventType, severity, details})
+        });
+    } catch (_) {}
+};
+
 document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
+    if (document.hidden && !isSubmitting) {
         tabSwitchCount++;
+        window.reportProctorEvent('tab_switch', tabSwitchCount >= 3 ? 'high' : 'medium', `Tab switch #${tabSwitchCount}`);
         const toast = document.getElementById('proctorToast');
         toast.classList.add('show');
         document.getElementById('proctorBar').className = 'proctor-bar danger';
@@ -275,12 +323,19 @@ document.addEventListener('visibilitychange', () => {
     }
 });
 
-// Disable copy-paste, right-click
-document.addEventListener('contextmenu', e => e.preventDefault());
+// Disable copy-paste, right-click & log attempts
+document.addEventListener('contextmenu', e => {
+    e.preventDefault();
+    window.reportProctorEvent('context_menu', 'low', 'Right-click blocked');
+});
 document.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && ['c','v','x','a'].includes(e.key.toLowerCase())) {
         e.preventDefault();
+        const evType = e.key.toLowerCase() === 'v' ? 'paste_attempt' : 'copy_attempt';
+        window.reportProctorEvent(evType, 'medium', `Shortcut Ctrl+${e.key.toUpperCase()} blocked`);
     }
 });
+
+restoreDraft();
 </script>
 {% endblock %}
