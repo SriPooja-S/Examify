@@ -1,6 +1,8 @@
 """
 Examify - Faculty & Student Views
+Refactored to delegate business logic to apps.exams.services and apps.exams.forms.
 """
+import functools
 import json
 from django.shortcuts import render, redirect, get_object_or_404
 from django.views.decorators.http import require_POST
@@ -9,24 +11,32 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.utils import timezone
 from django.db import transaction
-from datetime import datetime
 
 from apps.exams.models import (
-    Exam, Question, QuestionOption, FIBAnswer,
-    ExamAttempt, StudentAnswer
+    Exam, Question, QuestionOption, FIBAnswer, ExamAttempt
 )
-from apps.exams.ai_services import AnswerValidator, FIBEvaluator
-from apps.courses.models import BatchSubject, FacultySubjectAllocation
-from apps.results.models import ExamResult
+from apps.exams.forms import ExamForm, PublishExamForm
+from apps.exams.services.ai import AnswerValidator
+from apps.exams.services.grading import evaluate_attempt
+from apps.exams.services.exam_service import (
+    get_faculty_allocated_subjects,
+    can_faculty_manage_subject,
+    get_student_enrolled_batches,
+    can_student_take_exam,
+    get_shuffled_questions_with_options,
+    count_live_exams,
+)
+from apps.courses.models import BatchSubject, FacultySubjectAllocation, StudentBatch
 
 
 # ── Decorators ────────────────────────────────────────────────────────────────
 
 def faculty_required(view_func):
+    @functools.wraps(view_func)
     def wrapper(request, *args, **kwargs):
         if not request.user.is_authenticated:
             return redirect('accounts:login')
-        if request.user.role not in ('faculty', 'admin'):
+        if request.user.role not in ('faculty', 'admin') and not request.user.is_superuser:
             messages.error(request, 'Faculty access required.')
             return redirect('student:dashboard')
         return view_func(request, *args, **kwargs)
@@ -34,10 +44,11 @@ def faculty_required(view_func):
 
 
 def student_required(view_func):
+    @functools.wraps(view_func)
     def wrapper(request, *args, **kwargs):
         if not request.user.is_authenticated:
             return redirect('accounts:login')
-        if request.user.role not in ('student',):
+        if request.user.role != 'student':
             return redirect('faculty:dashboard')
         return view_func(request, *args, **kwargs)
     return wrapper
@@ -49,26 +60,22 @@ def student_required(view_func):
 @faculty_required
 def faculty_dashboard(request):
     allocations = FacultySubjectAllocation.objects.filter(
-        faculty=request.user
-    ).select_related('batch_subject__semester__batch__course')
+        faculty=request.user,
+        is_active=True,
+    ).select_related('batch_subject__semester__batch__course', 'batch_subject__subject_template')
 
-    recent_exams = Exam.objects.filter(
+    all_exams = Exam.objects.filter(
         created_by=request.user
-    ).select_related('batch_subject').order_by('-created_at')[:10]
+    ).select_related('batch_subject__subject_template').order_by('-created_at')
 
     hour = timezone.localtime(timezone.now()).hour
-    if hour < 12:
-        greeting = 'morning'
-    elif hour < 17:
-        greeting = 'afternoon'
-    else:
-        greeting = 'evening'
+    greeting = 'morning' if hour < 12 else ('afternoon' if hour < 17 else 'evening')
 
     context = {
         'allocations':    allocations,
-        'recent_exams':   recent_exams,
-        'total_exams':    Exam.objects.filter(created_by=request.user).count(),
-        'active_exams':   Exam.objects.filter(created_by=request.user, status='active').count(),
+        'recent_exams':   all_exams[:10],
+        'total_exams':    all_exams.count(),
+        'active_exams':   count_live_exams(all_exams),
         'total_students': _count_students_for_faculty(request.user),
         'greeting':       greeting,
     }
@@ -78,30 +85,27 @@ def faculty_dashboard(request):
 @login_required
 @faculty_required
 def create_exam(request):
-    allocated_subjects = BatchSubject.objects.filter(
-        faculty_allocations__faculty=request.user
-    ).select_related('semester__batch__course', 'subject_template')
+    allocated_subjects = get_faculty_allocated_subjects(request.user)
 
     if request.method == 'POST':
-        subject_id = request.POST.get('batch_subject')
-        if not subject_id:
-            messages.error(request, 'Please select a subject.')
-            return render(request, 'faculty/create_exam.html', {'subjects': allocated_subjects})
+        form = ExamForm(request.POST, allocated_subjects=allocated_subjects)
+        if form.is_valid():
+            subject = form.cleaned_data['batch_subject']
+            if not can_faculty_manage_subject(request.user, subject):
+                messages.error(request, 'You are not allocated to teach this subject.')
+                return render(request, 'faculty/create_exam.html', {'subjects': allocated_subjects, 'form': form})
 
-        subject = get_object_or_404(BatchSubject, id=subject_id)
-        exam = Exam.objects.create(
-            title            = request.POST.get('title', 'Untitled Exam'),
-            batch_subject    = subject,
-            created_by       = request.user,
-            instructions     = request.POST.get('instructions', ''),
-            duration_minutes = int(request.POST.get('duration', 60)),
-            total_marks      = int(request.POST.get('total_marks', 100)),
-            pass_marks       = int(request.POST.get('pass_marks', 40)),
-            shuffle_questions = request.POST.get('shuffle_questions') == 'on',
-            shuffle_options   = request.POST.get('shuffle_options') == 'on',
-        )
-        messages.success(request, f'Exam "{exam.title}" created! Now add questions.')
-        return redirect('faculty:add_question', exam_id=exam.id)
+            exam = form.save(commit=False)
+            exam.created_by = request.user
+            exam.total_marks = 0
+            exam.save()
+            messages.success(request, f'Exam "{exam.title}" created! Now add questions.')
+            return redirect('faculty:add_question', exam_id=exam.id)
+
+        for field, errs in form.errors.items():
+            for err in errs:
+                messages.error(request, f'{field}: {err}' if field != '__all__' else err)
+        return render(request, 'faculty/create_exam.html', {'subjects': allocated_subjects, 'form': form})
 
     return render(request, 'faculty/create_exam.html', {'subjects': allocated_subjects})
 
@@ -110,7 +114,7 @@ def create_exam(request):
 @faculty_required
 def add_question(request, exam_id):
     exam = get_object_or_404(Exam, id=exam_id, created_by=request.user)
-    questions = exam.questions.prefetch_related('options').all()
+    questions = exam.questions.prefetch_related('options').select_related('fib_answer').all()
     return render(request, 'faculty/add_question.html', {
         'exam':                  exam,
         'questions':             questions,
@@ -124,66 +128,95 @@ def add_question(request, exam_id):
 def save_question(request, exam_id):
     exam = get_object_or_404(Exam, id=exam_id, created_by=request.user)
 
-    q_type       = request.POST.get('question_type', 'mcq')
+    q_type        = request.POST.get('question_type', 'mcq')
     question_text = request.POST.get('question_text', '').strip()
-    ai_override  = request.POST.get('ai_override') == 'true'
+    ai_override   = request.POST.get('ai_override') == 'true'
+    ai_warn_shown = request.POST.get('ai_warning_shown') == 'true' or ai_override
+    ai_warn_msg   = request.POST.get('ai_warning_message', '').strip()
 
     if not question_text:
-        return JsonResponse({'success': False, 'error': 'Question text is required.'})
+        return JsonResponse({'success': False, 'error': 'Question text is required.'}, status=400)
+
+    try:
+        marks = max(1, int(request.POST.get('marks', 2)))
+    except (ValueError, TypeError):
+        marks = 2
+
+    if q_type in ('mcq', 'tf'):
+        try:
+            options_data = json.loads(request.POST.get('options_json', '[]'))
+        except (json.JSONDecodeError, TypeError):
+            options_data = []
+        valid_opts = [o for o in options_data if (o.get('text') or '').strip()]
+        if len(valid_opts) < 2:
+            return JsonResponse({'success': False, 'error': 'At least 2 options are required.'}, status=400)
+        if not any(bool(o.get('is_correct')) for o in valid_opts):
+            return JsonResponse({'success': False, 'error': 'Please mark one option as correct.'}, status=400)
+    elif q_type == 'fib':
+        correct_ans = request.POST.get('correct_answer', '').strip()
+        if not correct_ans:
+            return JsonResponse({'success': False, 'error': 'Correct answer is required for FIB questions.'}, status=400)
+    else:
+        return JsonResponse({'success': False, 'error': 'Invalid question type.'}, status=400)
 
     with transaction.atomic():
         question = Question.objects.create(
-            exam              = exam,
-            question_text     = question_text,
-            question_type     = q_type,
-            marks             = int(request.POST.get('marks', 2)),
-            difficulty        = request.POST.get('difficulty', 'medium'),
-            explanation       = request.POST.get('explanation', ''),
+            exam                = exam,
+            question_text       = question_text,
+            question_type       = q_type,
+            marks               = marks,
+            difficulty          = request.POST.get('difficulty', 'medium'),
+            explanation         = request.POST.get('explanation', '').strip(),
+            ai_warning_shown    = ai_warn_shown,
+            ai_warning_message  = ai_warn_msg,
             faculty_overrode_ai = ai_override,
-            order             = exam.questions.count() + 1,
+            order               = exam.questions.count() + 1,
         )
 
         if q_type in ('mcq', 'tf'):
-            try:
-                options_data = json.loads(request.POST.get('options_json', '[]'))
-            except (json.JSONDecodeError, TypeError):
-                options_data = []
-            for i, opt in enumerate(options_data):
-                if opt.get('text', '').strip():
-                    QuestionOption.objects.create(
-                        question    = question,
-                        option_text = opt['text'].strip(),
-                        is_correct  = bool(opt.get('is_correct', False)),
-                        order       = i,
-                    )
-
+            for i, opt in enumerate(valid_opts):
+                QuestionOption.objects.create(
+                    question    = question,
+                    option_text = opt['text'].strip(),
+                    is_correct  = bool(opt.get('is_correct', False)),
+                    order       = i,
+                )
         elif q_type == 'fib':
             FIBAnswer.objects.create(
                 question         = question,
-                correct_answer   = request.POST.get('correct_answer', ''),
-                accepted_answers = request.POST.get('accepted_answers', ''),
+                correct_answer   = correct_ans,
+                accepted_answers = request.POST.get('accepted_answers', '').strip(),
                 evaluation_mode  = request.POST.get('eval_mode', 'semantic'),
                 partial_credit   = request.POST.get('partial_credit') != 'false',
             )
 
-    return JsonResponse({'success': True, 'question_id': question.id, 'total': exam.question_count})
+        exam.recalculate_total_marks(save=True)
+
+    return JsonResponse({
+        'success': True,
+        'question_id': question.id,
+        'total': exam.question_count,
+        'total_marks': exam.total_marks,
+    })
 
 
 @require_POST
 @login_required
+@faculty_required
 def validate_answer_api(request):
-    if not request.user.is_authenticated or not request.user.ai_validation_enabled:
-        return JsonResponse({'is_suspicious': False, 'message': ''})
+    if not request.user.ai_validation_enabled:
+        return JsonResponse({'is_suspicious': False, 'message': '', 'suggestions': [], 'tier': 'disabled'})
     try:
-        data   = json.loads(request.body)
+        data = json.loads(request.body)
         result = AnswerValidator.validate(
             question_text = data.get('question_text', ''),
             answer_text   = data.get('answer_text', ''),
             question_type = data.get('question_type', 'mcq'),
+            options       = data.get('options'),
         )
         return JsonResponse(result)
     except Exception:
-        return JsonResponse({'is_suspicious': False, 'message': ''})
+        return JsonResponse({'is_suspicious': False, 'message': '', 'suggestions': [], 'tier': 'local'})
 
 
 @require_POST
@@ -195,30 +228,34 @@ def publish_exam(request, exam_id):
         messages.error(request, 'Cannot publish an exam with no questions.')
         return redirect('faculty:add_question', exam_id=exam_id)
 
-    start_str = request.POST.get('start_time', '')
-    end_str   = request.POST.get('end_time', '')
-
-    try:
-        if start_str:
-            exam.start_time = datetime.fromisoformat(start_str)
-        if end_str:
-            exam.end_time = datetime.fromisoformat(end_str)
-        exam.status = 'published'
+    form = PublishExamForm(request.POST)
+    if form.is_valid():
+        exam.start_time = form.cleaned_data['start_time']
+        exam.end_time   = form.cleaned_data['end_time']
+        exam.status     = 'published'
+        exam.recalculate_total_marks(save=False)
+        if exam.pass_marks > exam.total_marks:
+            exam.pass_marks = max(1, int(exam.total_marks * 0.4))
         exam.save()
         messages.success(request, f'"{exam.title}" published successfully!')
-    except (ValueError, TypeError) as e:
-        messages.error(request, f'Invalid date format: {e}')
+        return redirect('faculty:dashboard')
 
-    return redirect('faculty:dashboard')
+    for err in form.non_field_errors():
+        messages.error(request, err)
+    for field, errs in form.errors.items():
+        if field != '__all__':
+            for err in errs:
+                messages.error(request, f'{field}: {err}')
+    return redirect('faculty:add_question', exam_id=exam_id)
 
 
 @login_required
 @faculty_required
 def exam_results_view(request, exam_id):
-    exam     = get_object_or_404(Exam, id=exam_id, created_by=request.user)
+    exam = get_object_or_404(Exam, id=exam_id, created_by=request.user)
     attempts = exam.attempts.filter(
-        status__in=['submitted', 'auto_submitted']
-    ).select_related('student').prefetch_related('result')
+        status__in=['submitted', 'auto_submitted', 'flagged']
+    ).select_related('student').prefetch_related('result', 'proctoring_events')
     return render(request, 'faculty/exam_results.html', {'exam': exam, 'attempts': attempts})
 
 
@@ -232,13 +269,15 @@ def toggle_ai_validation(request):
     return JsonResponse({'enabled': user.ai_validation_enabled})
 
 
+@require_POST
 @login_required
 @faculty_required
 def delete_question(request, question_id):
     q = get_object_or_404(Question, id=question_id, exam__created_by=request.user)
-    exam_id = q.exam_id
+    exam = q.exam
     q.delete()
-    return JsonResponse({'success': True})
+    exam.recalculate_total_marks(save=True)
+    return JsonResponse({'success': True, 'total_marks': exam.total_marks})
 
 
 # ── Student Views ─────────────────────────────────────────────────────────────
@@ -246,29 +285,44 @@ def delete_question(request, question_id):
 @login_required
 @student_required
 def student_dashboard(request):
-    from apps.courses.models import StudentBatch
-    enrollment = StudentBatch.objects.filter(
-        student=request.user
-    ).select_related('batch__course').first()
+    enrollments = list(get_student_enrolled_batches(request.user))
+    enrollment = enrollments[0] if enrollments else None
+    batch_ids = [e.batch_id for e in enrollments]
 
     available_exams = []
-    past_attempts   = request.user.attempts.select_related(
-        'exam', 'exam__batch_subject'
-    ).prefetch_related('result').order_by('-start_time')[:10]
+    past_attempts = list(
+        request.user.attempts.select_related(
+            'exam', 'exam__batch_subject__subject_template'
+        ).prefetch_related('result').order_by('-start_time')[:10]
+    )
 
-    if enrollment:
-        batch_subjects = BatchSubject.objects.filter(semester__batch=enrollment.batch)
+    if batch_ids:
+        batch_subjects = BatchSubject.objects.filter(semester__batch_id__in=batch_ids)
+        submitted_exam_ids = ExamAttempt.objects.filter(
+            student=request.user
+        ).exclude(status='in_progress').values_list('exam_id', flat=True)
+
         available_exams = Exam.objects.filter(
             batch_subject__in=batch_subjects,
             status__in=['published', 'active'],
         ).exclude(
-            attempts__student=request.user
-        ).select_related('batch_subject')
+            id__in=submitted_exam_ids
+        ).select_related('batch_subject__subject_template')
+
+    scored_pcts = [
+        a.result.percentage for a in past_attempts
+        if hasattr(a, 'result') and a.result is not None
+    ]
+    best_score = round(max(scored_pcts), 1) if scored_pcts else None
+    avg_score  = round(sum(scored_pcts) / len(scored_pcts), 1) if scored_pcts else None
 
     return render(request, 'student/dashboard.html', {
-        'enrollment':     enrollment,
+        'enrollment':      enrollment,
+        'enrollments':     enrollments,
         'available_exams': available_exams,
-        'past_attempts':  past_attempts,
+        'past_attempts':   past_attempts,
+        'best_score':      best_score,
+        'avg_score':       avg_score,
     })
 
 
@@ -276,9 +330,18 @@ def student_dashboard(request):
 @student_required
 def start_exam(request, exam_id):
     exam = get_object_or_404(Exam, id=exam_id)
-    if ExamAttempt.objects.filter(student=request.user, exam=exam).exists():
-        messages.warning(request, 'You have already attempted this exam.')
+    allowed, reason = can_student_take_exam(request.user, exam)
+    if not allowed:
+        messages.warning(request, reason)
         return redirect('student:dashboard')
+
+    existing = ExamAttempt.objects.filter(student=request.user, exam=exam, status='in_progress').first()
+    if existing:
+        if existing.remaining_seconds <= 0:
+            evaluate_attempt(existing, {}, auto_submit=True)
+            messages.info(request, 'Your previous exam session expired and was auto-submitted.')
+            return redirect('student:view_result', attempt_id=existing.id)
+        return redirect('student:take_exam', attempt_id=existing.id)
 
     attempt = ExamAttempt.objects.create(
         student    = request.user,
@@ -289,112 +352,59 @@ def start_exam(request, exam_id):
 
 
 @login_required
+@student_required
 def take_exam(request, attempt_id):
     attempt = get_object_or_404(ExamAttempt, id=attempt_id, student=request.user)
     if attempt.status != 'in_progress':
         return redirect('student:view_result', attempt_id=attempt_id)
 
-    import random
-    questions = list(attempt.exam.questions.prefetch_related('options').all())
-    if attempt.exam.shuffle_questions:
-        random.shuffle(questions)
+    remaining = attempt.remaining_seconds
+    if remaining <= 0:
+        evaluate_attempt(attempt, {}, auto_submit=True)
+        messages.info(request, 'Exam time expired — your attempt was auto-submitted.')
+        return redirect('student:view_result', attempt_id=attempt_id)
+
+    question_items = get_shuffled_questions_with_options(attempt.exam)
 
     return render(request, 'student/take_exam.html', {
         'attempt':          attempt,
-        'questions':        questions,
+        'questions':        [item['question'] for item in question_items],
+        'question_items':   question_items,
         'exam':             attempt.exam,
-        'duration_seconds': attempt.exam.duration_minutes * 60,
+        'duration_seconds': remaining,
     })
 
 
 @require_POST
 @login_required
+@student_required
 def submit_exam(request, attempt_id):
     attempt = get_object_or_404(ExamAttempt, id=attempt_id, student=request.user, status='in_progress')
 
     try:
-        data    = json.loads(request.body)
-        answers = data.get('answers', {})
+        data = json.loads(request.body)
+        answers = data.get('answers', {}) or {}
         tab_switches = int(data.get('tab_switch_count', 0))
-    except (json.JSONDecodeError, ValueError):
+        auto_submit = bool(data.get('auto_submit', False))
+    except (json.JSONDecodeError, ValueError, TypeError):
         answers = {}
         tab_switches = 0
+        auto_submit = False
 
-    total_score = fib_score = mcq_score = tf_score = 0.0
-
-    with transaction.atomic():
-        for question in attempt.exam.questions.all():
-            qid = str(question.id)
-            student_ans = StudentAnswer(attempt=attempt, question=question)
-
-            if question.question_type in ('mcq', 'tf'):
-                opt_id = answers.get(qid)
-                if opt_id:
-                    try:
-                        option = QuestionOption.objects.get(id=opt_id, question=question)
-                        student_ans.selected_option = option
-                        student_ans.is_correct      = option.is_correct
-                        student_ans.score_awarded   = float(question.marks) if option.is_correct else 0.0
-                    except QuestionOption.DoesNotExist:
-                        student_ans.is_correct    = False
-                        student_ans.score_awarded = 0.0
-                else:
-                    student_ans.is_correct    = False
-                    student_ans.score_awarded = 0.0
-
-                if question.question_type == 'mcq':
-                    mcq_score += student_ans.score_awarded
-                else:
-                    tf_score  += student_ans.score_awarded
-
-            elif question.question_type == 'fib':
-                text_ans               = answers.get(qid, '').strip()
-                student_ans.text_answer    = text_ans
-                student_ans.is_ai_evaluated = True
-                if hasattr(question, 'fib_answer') and text_ans:
-                    ratio, feedback = FIBEvaluator.evaluate(text_ans, question.fib_answer)
-                    student_ans.ai_similarity_score = ratio
-                    student_ans.ai_feedback         = feedback
-                    student_ans.score_awarded       = round(question.marks * ratio, 2)
-                    student_ans.is_correct          = ratio >= 0.75
-                    fib_score += student_ans.score_awarded
-                else:
-                    student_ans.score_awarded = 0.0
-                    student_ans.is_correct    = False
-                    student_ans.ai_feedback   = 'No answer provided.'
-
-            total_score += student_ans.score_awarded
-            student_ans.save()
-
-        attempt.status          = 'submitted' if not data.get('auto_submit') else 'auto_submitted'
-        attempt.submit_time     = timezone.now()
-        attempt.tab_switch_count = tab_switches
-        attempt.is_proctoring_flagged = tab_switches >= 3
-        attempt.save()
-
-        total_marks = attempt.exam.total_marks
-        percentage  = round((total_score / total_marks) * 100, 2) if total_marks else 0
-        grade       = ExamResult.compute_grade(percentage)
-
-        ExamResult.objects.create(
-            attempt        = attempt,
-            total_marks    = total_marks,
-            obtained_marks = total_score,
-            percentage     = percentage,
-            grade          = grade,
-            is_passed      = percentage >= attempt.exam.pass_marks,
-            mcq_score      = mcq_score,
-            fib_score      = fib_score,
-            tf_score       = tf_score,
-            time_taken_mins = attempt.duration_taken,
-        )
-
+    evaluate_attempt(attempt, answers, auto_submit=auto_submit, tab_switches=tab_switches)
     return JsonResponse({'success': True, 'attempt_id': attempt_id})
 
 
 @login_required
 def view_result(request, attempt_id):
-    attempt = get_object_or_404(ExamAttempt, id=attempt_id, student=request.user)
+    if request.user.role in ('faculty', 'admin') or request.user.is_superuser:
+        attempt = get_object_or_404(ExamAttempt, id=attempt_id)
+    else:
+        attempt = get_object_or_404(ExamAttempt, id=attempt_id, student=request.user)
+        if not attempt.exam.show_result_immediately and attempt.exam.effective_status != 'closed':
+            messages.info(request, 'Results for this exam will be visible once the exam closes.')
+            return redirect('student:dashboard')
+
     answers = attempt.answers.select_related(
         'question', 'selected_option', 'question__fib_answer'
     ).prefetch_related('question__options').all()
@@ -409,8 +419,8 @@ def view_result(request, attempt_id):
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 def _count_students_for_faculty(faculty):
-    from apps.courses.models import StudentBatch
     batch_ids = FacultySubjectAllocation.objects.filter(
-        faculty=faculty
+        faculty=faculty,
+        is_active=True,
     ).values_list('batch_subject__semester__batch_id', flat=True)
     return StudentBatch.objects.filter(batch_id__in=batch_ids).values('student').distinct().count()
