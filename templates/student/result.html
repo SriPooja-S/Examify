@@ -91,7 +91,7 @@
                         <div style="display:flex;flex-wrap:wrap;gap:8px;">
                             {% for opt in ans.question.options.all %}
                             <div style="padding:6px 14px;border-radius:6px;font-size:0.875rem;
-                                {% if opt.is_correct %}background:rgba(16,185,129,0.12);color:#065F46;border:1.5px solid #10B981;font-weight:600;{% elif ans.selected_option == opt %}background:rgba(239,68,68,0.12);color:#991B1B;border:1.5px solid #EF4444;{% else %}background:var(--bg-sunken);color:var(--text-muted);border:1.5px solid var(--border);{% endif %}">
+                                {% if opt.is_correct %}background:rgba(16,185,129,0.16);color:var(--brand-success);border:1.5px solid #10B981;font-weight:600;{% elif ans.selected_option == opt %}background:rgba(239,68,68,0.16);color:var(--brand-danger);border:1.5px solid #EF4444;{% else %}background:var(--bg-sunken);color:var(--text-secondary);border:1.5px solid var(--border);{% endif %}">
                                 {% if opt.is_correct %}<i class="bi bi-check-lg me-1"></i>{% elif ans.selected_option == opt %}<i class="bi bi-x-lg me-1"></i>{% endif %}
                                 {{ opt.option_text }}
                             </div>

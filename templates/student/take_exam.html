@@ -43,6 +43,12 @@
         </div>
     </div>
 
+    <!-- Proctoring Rules Notice -->
+    <div class="alert alert-warning d-flex align-items-center gap-2 py-2 px-3 mb-4" role="alert" style="font-size:0.85rem;">
+        <i class="bi bi-shield-lock-fill"></i>
+        <span><strong>Proctoring Active:</strong> Switching tabs, right-clicking, and copy/paste (Ctrl+C / Ctrl+V) are disabled and automatically logged for faculty review.</span>
+    </div>
+
     <div class="row g-4">
         <!-- Questions -->
         <div class="col-lg-9">
@@ -298,8 +304,32 @@ async function submitExam(autoSubmit = false) {
     }
 }
 
-// ─── PROCTORING (with real-time backend logging & face-api.js hook) ──────────
+// ─── PROCTORING (with real-time backend logging, visible warnings & cooldown) ─
+const _proctorCooldowns = {};
+let _proctorToastTimer = null;
+
+function showProctorWarning(message, isHigh = false) {
+    const toast = document.getElementById('proctorToast');
+    const bar = document.getElementById('proctorBar');
+    if (toast) {
+        toast.textContent = message;
+        toast.classList.add('show');
+    }
+    if (bar) bar.className = 'proctor-bar danger';
+    clearTimeout(_proctorToastTimer);
+    _proctorToastTimer = setTimeout(() => {
+        if (toast) toast.classList.remove('show');
+        if (bar) bar.className = isHigh ? 'proctor-bar danger' : 'proctor-bar warning';
+    }, 3500);
+}
+
 window.reportProctorEvent = async function(eventType, severity = 'medium', details = '') {
+    const now = Date.now();
+    // 3-second cooldown per non-tab-switch event type to prevent key-repeat spam
+    if (eventType !== 'tab_switch' && _proctorCooldowns[eventType] && (now - _proctorCooldowns[eventType] < 3000)) {
+        return;
+    }
+    _proctorCooldowns[eventType] = now;
     try {
         await fetch(`/student/attempt/${ATTEMPT_ID}/proctor-event/`, {
             method: 'POST',
@@ -313,26 +343,29 @@ document.addEventListener('visibilitychange', () => {
     if (document.hidden && !isSubmitting) {
         tabSwitchCount++;
         window.reportProctorEvent('tab_switch', tabSwitchCount >= 3 ? 'high' : 'medium', `Tab switch #${tabSwitchCount}`);
-        const toast = document.getElementById('proctorToast');
-        toast.classList.add('show');
-        document.getElementById('proctorBar').className = 'proctor-bar danger';
-        setTimeout(() => {
-            toast.classList.remove('show');
-            document.getElementById('proctorBar').className = 'proctor-bar warning';
-        }, 4000);
+        showProctorWarning(`⚠️ Tab switch #${tabSwitchCount} detected! This has been logged.`, tabSwitchCount >= 3);
     }
 });
 
-// Disable copy-paste, right-click & log attempts
+// Disable right-click & show warning toast + log
 document.addEventListener('contextmenu', e => {
     e.preventDefault();
-    window.reportProctorEvent('context_menu', 'low', 'Right-click blocked');
+    if (!isSubmitting) {
+        window.reportProctorEvent('context_menu', 'low', 'Right-click blocked');
+        showProctorWarning('⚠️ Right-click is disabled during the exam. Attempt logged.');
+    }
 });
+
+// Disable copy/paste/cut/select-all & show warning toast + log
 document.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && ['c','v','x','a'].includes(e.key.toLowerCase())) {
         e.preventDefault();
-        const evType = e.key.toLowerCase() === 'v' ? 'paste_attempt' : 'copy_attempt';
-        window.reportProctorEvent(evType, 'medium', `Shortcut Ctrl+${e.key.toUpperCase()} blocked`);
+        if (!isSubmitting) {
+            const key = e.key.toUpperCase();
+            const evType = key === 'V' ? 'paste_attempt' : 'copy_attempt';
+            window.reportProctorEvent(evType, 'medium', `Shortcut Ctrl+${key} blocked`);
+            showProctorWarning(`⚠️ Ctrl+${key} (Copy/Paste) is not allowed during the exam. Attempt logged.`);
+        }
     }
 });
 

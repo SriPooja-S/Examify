@@ -34,8 +34,22 @@ function updateThemeIcon(theme) {
 
 // ─── SIDEBAR ──────────────────────────────────────────────────────────────────
 function toggleSidebar() {
-  document.getElementById('sidebar')?.classList.toggle('open');
+  const layout = document.querySelector('.examify-layout');
+  const sidebar = document.getElementById('sidebar');
+  if (window.innerWidth <= 768) {
+    sidebar?.classList.toggle('open');
+  } else if (layout) {
+    layout.classList.toggle('sidebar-collapsed');
+    localStorage.setItem('examify-sidebar-collapsed', layout.classList.contains('sidebar-collapsed') ? '1' : '0');
+  }
 }
+
+// Restore desktop sidebar state
+document.addEventListener('DOMContentLoaded', () => {
+  if (window.innerWidth > 768 && localStorage.getItem('examify-sidebar-collapsed') === '1') {
+    document.querySelector('.examify-layout')?.classList.add('sidebar-collapsed');
+  }
+});
 
 // Close sidebar on outside click (mobile)
 document.addEventListener('click', (e) => {

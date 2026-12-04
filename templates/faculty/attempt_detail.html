@@ -29,7 +29,7 @@
         <div style="padding:18px 22px;border-bottom:1px solid var(--border);">
           <div class="d-flex justify-content-between align-items-start gap-3 mb-2">
             <div style="font-weight:600;">Q{{ forloop.counter }}. {{ ans.question.question_text }}</div>
-            <span class="badge bg-light text-dark">{{ ans.question.get_question_type_display }} &middot; {{ ans.question.marks }} mk</span>
+            <span class="subject-code">{{ ans.question.get_question_type_display }} &middot; {{ ans.question.marks }} mk</span>
           </div>
 
           {% if ans.question.question_type == 'fib' %}
